@@ -1,0 +1,45 @@
+namespace MarketDunas.Api.Modules.Catalog;
+
+public sealed class Product
+{
+    public int Id { get; set; }
+    public required string Code { get; set; }
+    public required string Name { get; set; }
+    public string? Brand { get; set; }
+    public int? CategoryId { get; set; }
+    public required string UnitCode { get; set; }
+    public int? SupplierId { get; set; }
+    public decimal? PurchasePrice { get; set; }
+    public decimal? SalePrice { get; set; }
+
+    // TaxCategoryCode no existe todavía: depende de D8 (IGV, afectación y redondeo).
+
+    public bool IsActive { get; set; } = true;
+    public byte[] Version { get; set; } = [];
+
+    public Category? Category { get; set; }
+    public UnitOfMeasure? Unit { get; set; }
+    public Supplier? Supplier { get; set; }
+}
+
+public sealed class Category
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+}
+
+public sealed class Supplier
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+    public int? LeadTimeDays { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public sealed class UnitOfMeasure
+{
+    public required string Code { get; set; }
+    public required string Name { get; set; }
+    public required string Symbol { get; set; }
+    public bool AllowsFractions { get; set; }
+}

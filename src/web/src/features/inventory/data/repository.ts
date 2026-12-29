@@ -16,8 +16,8 @@ export interface InventoryLoad {
 }
 
 /**
- * Puerto de acceso a datos. Hoy solo existe la implementación sintética; una implementación HTTP (ASP.NET Core)
- * debe devolver la misma carga sin tipar y pasar por `loadFromPayload`.
+ * Puerto de acceso a datos. La pantalla usa la implementación sintética; la HTTP (ASP.NET Core, `httpRepository.ts`)
+ * está preparada sin conectar. Ambas pasan por `loadFromPayload`.
  */
 export interface InventoryRepository {
   load(): Promise<InventoryLoad>

@@ -2,7 +2,7 @@
 
 Aplicación web (React 19 + TypeScript + Vite 8) del proyecto de tesis *«Desarrollo de una aplicación web para el proceso de adquisición de productos con integración de Inteligencia Artificial en el Minimarket Dunas de Ica, 2026»*.
 
-**Estado: fase 2** — sistema de diseño «Duna», estructura de aplicación y una pantalla de referencia de inventario respaldada por un **modelo de dominio tipado y datos 100 % sintéticos**. No hay backend, base de datos ni IA conectados; las acciones son provisionales.
+**Estado: fase 2** — sistema de diseño «Duna», estructura de aplicación y una pantalla de referencia de inventario respaldada por un **modelo de dominio tipado y datos 100 % sintéticos**. La pantalla aún no está conectada al backend (`src/api`, en desarrollo) y no hay IA; las acciones son provisionales.
 
 ## Requisitos
 

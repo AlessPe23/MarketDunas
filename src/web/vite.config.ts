@@ -8,7 +8,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   css: { modules: { localsConvention: 'camelCaseOnly' } },
-  server: { port: 5173, strictPort: true },
+  // Solo desarrollo: reenvía la API al backend local (src/api), así el navegador usa un único origen.
+  server: { port: 5173, strictPort: true, proxy: { '/api': 'http://localhost:5080' } },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

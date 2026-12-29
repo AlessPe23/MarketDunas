@@ -438,3 +438,12 @@ src/web/test-results/
 src/web/node_modules/.tmp/
 *.tsbuildinfo
 *.log
+
+# ── MarketDunas: backend (.NET) ──
+# Secretos y configuración local. La cadena de conexión va en .NET User Secrets, fuera del repositorio.
+secrets.json
+appsettings.*.json
+*.pem
+*.key
+# Copias de seguridad de SQL Server
+*.bak

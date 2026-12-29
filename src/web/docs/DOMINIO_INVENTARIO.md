@@ -63,7 +63,7 @@ features/inventory/
 
 Flujo de datos: `repository.load()` → `loadFromPayload(unknown)` → `parseInventoryCatalog` (estructura y tipos) → `validateCatalog` (coherencia) → `assembleInventory` → `InventoryItem[]` → hooks → componentes.
 
-**Backend futuro (ASP.NET Core + EF Core + SQL Server):** una implementación de `InventoryRepository` que llame a la API y pase la respuesta JSON por `loadFromPayload`. Si el contrato difiere (nombres, identificadores), solo cambia `data/dto.ts`; el dominio y los componentes no dependen de la forma de la API. No se creó ningún cliente HTTP ni contrato: no existen.
+**Backend futuro (ASP.NET Core + EF Core + SQL Server):** una implementación de `InventoryRepository` que llame a la API y pase la respuesta JSON por `loadFromPayload`. Si el contrato difiere (nombres, identificadores), solo cambia `data/dto.ts`; el dominio y los componentes no dependen de la forma de la API. El contrato del catálogo está en `src/api/README.md` y la implementación HTTP en `data/httpRepository.ts`, **preparada pero sin conectar**: la pantalla sigue usando datos sintéticos.
 
 ## 4. Reglas
 

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MarketDunas.Api/MarketDunas.Api.csproj" />
+  <Project Path="MarketDunas.Api.Tests/MarketDunas.Api.Tests.csproj" />
+</Solution>
