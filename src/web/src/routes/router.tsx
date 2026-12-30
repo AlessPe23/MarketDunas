@@ -2,7 +2,11 @@ import { Navigate, createBrowserRouter } from 'react-router'
 import { LoadingState } from '@/design-system'
 import { AppLayout } from '@/layouts/AppLayout/AppLayout'
 import { AccessPage } from '@/pages/AccessPage'
+import { AdjustmentPage } from '@/pages/AdjustmentPage'
+import { AdjustmentsPage } from '@/pages/AdjustmentsPage'
+import { AuthorizationsPage } from '@/pages/AuthorizationsPage'
 import { CatalogPage } from '@/pages/CatalogPage'
+import { DifferencesPage } from '@/pages/DifferencesPage'
 import { ImportPage } from '@/pages/ImportPage'
 import { InventoryPage } from '@/pages/InventoryPage'
 import { MovementsPage } from '@/pages/MovementsPage'
@@ -22,6 +26,10 @@ export const router = createBrowserRouter([
       { index: true, lazy: async () => ({ Component: (await import('@/pages/DashboardPage')).DashboardPage }) },
       { path: 'inventario', element: <InventoryPage /> },
       { path: 'entradas', element: <ReceiptsPage /> },
+      { path: 'ajustes', element: <AdjustmentsPage /> },
+      { path: 'ajustes/:id', element: <AdjustmentPage /> },
+      { path: 'autorizaciones', element: <AuthorizationsPage /> },
+      { path: 'diferencias', element: <DifferencesPage /> },
       { path: 'movimientos', element: <MovementsPage /> },
       { path: 'catalogo', element: <CatalogPage /> },
       { path: 'catalogo/importar', element: <ImportPage /> },

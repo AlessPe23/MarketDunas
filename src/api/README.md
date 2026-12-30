@@ -29,6 +29,7 @@ La base se crea con seis unidades de medida (`und`, `kg`, `l`, `paq`, `caja`, `d
 | `InventoryReceipts` | `GoodsReceipt`, `GoodsReceiptLine`, `StockBalance`, `StockMovement` |
 | `ForecastStorage` | `ForecastRun`, `DemandForecast`, `ForecastMetric` |
 | `PurchaseSuggestions` | `SuggestionRequest`, `PurchaseSuggestion`, `SuggestionDecision` |
+| `InventoryAdjustments` | `StockAdjustment`, `StockAdjustmentLine`; origen y corrección en `StockMovement`; cuatro disparadores |
 
 ## Pruebas
 
@@ -53,8 +54,13 @@ Todas las rutas exigen sesión, salvo las de entrada. Las operaciones que modifi
 | `POST /products`, `PUT /products/{id}`, `POST /products/{id}/activate`, `…/deactivate` | Mantener productos; las tres últimas exigen `version` | `catalog.manage` |
 | `GET, POST /categories`, `/suppliers`, `/units`; `PUT …/{id}` | Datos de apoyo | `catalog.manage` para modificar |
 | `POST /catalog-imports/preview`, `POST /catalog-imports?fileHash=` | Revisar un Excel y registrarlo | `catalog.import` |
-| `GET /goods-receipts`, `GET /stock-movements?productId=` | Entradas e historial | Sesión |
+| `GET /goods-receipts`, `GET /stock-movements?productId=&kind=` | Entradas e historial | Sesión |
 | `POST /goods-receipts` | Registrar mercadería recibida | `inventory.receive` |
+| `GET /stock-adjustments?status=&reason=`, `GET /stock-adjustments/{id}` | Solicitudes y su detalle con vista previa; los borradores, solo su autor | Sesión |
+| `POST /stock-adjustments`, `PUT /stock-adjustments/{id}`, `PUT, DELETE …/{id}/lines/{productId}`, `POST …/{id}/submit`, `…/discard` | Preparar y presentar lo propio | `inventory.adjust` |
+| `POST /stock-adjustments/{id}/authorize`, `…/reject` | Decidir lo que presentó otra cuenta | `inventory.authorize` |
+| `GET /stock-differences?reason=` | Diferencias de un motivo | Sesión |
+| `GET /stock-reconciliation` | Existencias que no coinciden con sus movimientos | `inventory.authorize` |
 | `GET /forecasts/status` | Estado del motor predictivo | Sesión |
 | `GET /purchase-suggestions?decided=` | Sugerencias y decisiones | Sesión |
 | `POST /purchase-suggestions/requests`, `POST /purchase-suggestions/{id}/decision` | Solicitar y decidir | `suggestions.manage` |
@@ -66,9 +72,21 @@ Todas las rutas exigen sesión, salvo las de entrada. Las operaciones que modifi
 
 ## Existencias
 
-Una existencia solo cambia con un movimiento que tiene origen. Hoy el único es la recepción: entrada, líneas, movimientos y saldos se guardan en una transacción. La base impide saldos negativos. Un producto sin movimientos no tiene saldo («Sin dato», distinto de cero).
+Una existencia solo cambia con un movimiento que tiene origen: una recepción o una solicitud autorizada. Movimiento y saldo se guardan en una transacción. La base impide saldos negativos, movimientos editados o borrados y ejecuciones sin autorización, también desde SQL directo.
 
-> **Criterio provisional.** La primera entrada de un producto parte de cero. Si ya había mercadería en el anaquel, el saldo quedará por debajo del real hasta que se defina la carga inicial (D11).
+**Carga inicial y ajustes (D11).** Un producto sin contar no tiene saldo («Sin dato», distinto de cero) y no admite entradas hasta que se autorice su carga inicial, que es única. Una cuenta con `inventory.adjust` prepara y presenta; otra con `inventory.authorize` autoriza o rechaza. Nadie decide lo que solicitó, aunque tenga ambos permisos. Autorizar aplica todo o nada, una sola vez; rechazar exige una observación y no cambia nada.
+
+| Motivo | Se envía | Saldo que quedaría |
+|---|---|---|
+| `carga_inicial`, `diferencia_conteo` | `countedQuantity` | Lo contado |
+| `merma`, `deterioro` (observación obligatoria) | `lostQuantity` | Saldo menos lo perdido |
+| `error_registro` | `correctedMovementId`, `correctQuantity` (sin signo) | Saldo con el movimiento original corregido |
+
+- `registeredQuantity` es el saldo al anotar, `correctedQuantity` el saldo que quedaría y `difference` lo que se suma. Si el saldo cambia antes de autorizar, a mermas y correcciones se les aplica la misma diferencia sobre el saldo vigente.
+- Un conteo con movimientos posteriores no se aplica (`count_outdated`): se rechaza y se cuenta de nuevo.
+- Una merma o un error que un conteo posterior ya absorbió no se aplica otra vez (`already_counted`).
+- Una diferencia de conteo tiene la causa sin confirmar y nunca se convierte sola en merma ni deterioro. Mientras no se registren ventas, un faltante puede incluirlas; al implementarlas hará falta un conteo general.
+- La migración `InventoryAdjustments` se detiene si ya hay existencias o movimientos, y no se revierte si ya hay solicitudes.
 
 ## Importación del Excel
 
@@ -108,7 +126,6 @@ sqlcmd -S localhost -E -C -Q "ALTER DATABASE MarketDunas_Dev SET SINGLE_USER WIT
 |---|---|---|
 | Ventas y pagos | D8 | Sin tablas ni rutas. No hay cifras de ventas ni de rotación, y nada descuenta existencias |
 | Usuarios | D9 | Permisos disponibles, pero sin perfiles definitivos: solo existe «Administrador» |
-| Inventario | D11 | Sin ajustes, conteos ni carga inicial |
 | Peticiones no atendidas | D12 | Sin tabla ni rutas |
 | Vencimientos | D13 | Sin lotes ni fechas |
 | Comprobantes | D14 | Sin emisión |

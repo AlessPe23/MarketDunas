@@ -1,7 +1,5 @@
-using System.Data;
 using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketDunas.Api.Modules.Inventory;
@@ -12,7 +10,7 @@ public sealed class InventoryService(MarketDunasDbContext db, TimeProvider clock
 
     /// <summary>
     /// Registra una entrada: recepción, líneas, existencias y movimientos se guardan juntos o no se guarda nada.
-    /// Un producto sin existencia registrada empieza en cero; la carga inicial depende de D11.
+    /// Un producto «Sin dato» se rechaza: su existencia solo nace de un conteo autorizado (carga inicial).
     /// </summary>
     public async Task<Outcome<GoodsReceiptResponse>> ReceiveAsync(GoodsReceiptRequest request, int userId, CancellationToken cancellationToken)
     {
@@ -47,6 +45,7 @@ public sealed class InventoryService(MarketDunasDbContext db, TimeProvider clock
         var ids = lines.Select(line => line.ProductId).ToList();
         var products = await db.Products.AsNoTracking().Include(product => product.Unit).Where(product => ids.Contains(product.Id))
             .ToDictionaryAsync(product => product.Id, cancellationToken);
+        var counted = (await db.StockBalances.Where(balance => ids.Contains(balance.ProductId)).Select(balance => balance.ProductId).ToListAsync(cancellationToken)).ToHashSet();
         var receipt = new GoodsReceipt
         {
             SupplierId = request.SupplierId,
@@ -66,6 +65,10 @@ public sealed class InventoryService(MarketDunasDbContext db, TimeProvider clock
             else if (!product.IsActive)
             {
                 errors[$"{field}.productId"] = "El producto está inactivo. Actívalo antes de registrar su entrada.";
+            }
+            else if (!counted.Contains(product.Id))
+            {
+                errors[$"{field}.productId"] = "Está «Sin dato»: necesita su carga inicial antes de recibir entradas.";
             }
             else if (Quantity.Read(lines[index].Quantity, product.Unit!.AllowsFractions, out var quantity) is { } problem)
             {
@@ -108,7 +111,7 @@ public sealed class InventoryService(MarketDunasDbContext db, TimeProvider clock
                 ProductId = line.ProductId,
                 Type = StockMovement.Receipt,
                 Quantity = line.Quantity,
-                BalanceAfter = await IncreaseAsync(line.ProductId, line.Quantity, receipt.ReceivedAt, cancellationToken),
+                BalanceAfter = await db.AddStockAsync(line.ProductId, line.Quantity, receipt.ReceivedAt, cancellationToken),
                 GoodsReceiptLineId = line.Id,
                 UserId = userId,
                 OccurredAt = receipt.ReceivedAt,
@@ -118,26 +121,6 @@ public sealed class InventoryService(MarketDunasDbContext db, TimeProvider clock
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (await FindByRequestAsync(requestId, cancellationToken))!;
-    }
-
-    /// <summary>Suma y devuelve el saldo en una sola instrucción; el bloqueo de rango evita crear dos veces la misma existencia.</summary>
-    private async Task<decimal> IncreaseAsync(int productId, decimal quantity, DateTime at, CancellationToken cancellationToken)
-    {
-        // Escala explícita: sin ella el parámetro decimal se envía con dos decimales y redondea la cantidad.
-        SqlParameter Amount() => new("@amount", SqlDbType.Decimal) { Precision = 18, Scale = 3, Value = quantity };
-        var updated = await db.Database.SqlQuery<decimal>(
-            $"""
-            UPDATE [StockBalance] WITH (UPDLOCK, SERIALIZABLE) SET [Quantity] = [Quantity] + {Amount()}, [UpdatedAt] = {at}
-            OUTPUT inserted.[Quantity] AS [Value] WHERE [ProductId] = {productId}
-            """).ToListAsync(cancellationToken);
-        if (updated.Count > 0)
-        {
-            return updated[0];
-        }
-
-        await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO [StockBalance] ([ProductId], [Quantity], [UpdatedAt]) VALUES ({productId}, {Amount()}, {at})", cancellationToken);
-        return quantity;
     }
 
     private async Task<GoodsReceiptResponse?> FindByRequestAsync(Guid requestId, CancellationToken cancellationToken) =>
@@ -178,12 +161,22 @@ public sealed class InventoryService(MarketDunasDbContext db, TimeProvider clock
             movement.BalanceAfter,
             movement.OccurredAt,
             UserName = movement.User!.DisplayName,
+            Request = movement.StockAdjustmentLine == null ? null : new
+            {
+                movement.StockAdjustmentLine.StockAdjustmentId,
+                movement.StockAdjustmentLine.StockAdjustment!.Reason,
+                RequestedBy = movement.StockAdjustmentLine.StockAdjustment.RequestedBy!.DisplayName,
+                movement.StockAdjustmentLine.StockAdjustment.DocumentReference,
+            },
+            movement.CorrectsMovementId,
+            CorrectedById = db.StockMovements.Where(other => other.CorrectsMovementId == movement.Id).Select(other => (long?)other.Id).FirstOrDefault(),
             ReceiptId = (long?)movement.GoodsReceiptLine!.GoodsReceiptId,
             SupplierName = movement.GoodsReceiptLine.GoodsReceipt!.Supplier!.Name,
             movement.GoodsReceiptLine.GoodsReceipt.DocumentReference,
         }).ToListAsync(cancellationToken);
         return rows.ConvertAll(row => new StockMovementResponse(
             row.Id, row.Type, row.ProductId, row.Code, row.Name, row.Symbol, Quantity.Format(row.Quantity), Quantity.Format(row.BalanceAfter),
-            row.OccurredAt, row.UserName, row.ReceiptId, row.SupplierName, row.DocumentReference));
+            row.OccurredAt, row.UserName, row.ReceiptId, row.SupplierName, row.DocumentReference ?? row.Request?.DocumentReference,
+            row.Request?.StockAdjustmentId, row.Request?.Reason, row.Request?.RequestedBy, row.CorrectsMovementId, row.CorrectedById));
     }
 }

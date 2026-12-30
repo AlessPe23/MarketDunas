@@ -12,6 +12,7 @@ import { ProductPicker } from './ProductPicker'
 import styles from './ReceiptDialog.module.css'
 
 const REFERENCE_LENGTH = 50
+const NO_INITIAL_LOAD = 'Está «Sin dato»: necesita su carga inicial antes de recibir entradas.'
 
 /** Registro de mercadería recibida. El servidor aumenta las existencias y guarda un movimiento por producto. */
 export function ReceiptDialog({ initial, onClose, onSaved }: { initial: InventoryItem | null; onClose: () => void; onSaved: () => void }) {
@@ -26,7 +27,7 @@ export function ReceiptDialog({ initial, onClose, onSaved }: { initial: Inventor
   const [reference, setReference] = useState('')
   const [lines, setLines] = useState<readonly { item: InventoryItem; quantity: string }[]>(initial ? [{ item: initial, quantity: '' }] : [])
   const [submitted, setSubmitted] = useState(false)
-  const problems = lines.map((line) => quantityError(line.quantity, line.item.unit))
+  const problems = lines.map((line) => (line.item.stock === null ? NO_INITIAL_LOAD : quantityError(line.quantity, line.item.unit)))
   const chosen = new Set(lines.map((line) => line.item.id))
 
   const send = (event: SubmitEvent) => {
@@ -132,7 +133,7 @@ export function ReceiptDialog({ initial, onClose, onSaved }: { initial: Inventor
                   inputMode="decimal"
                   autoComplete="off"
                   value={quantity}
-                  error={submitted ? (problems[index] ?? error?.fields[`lines[${index}].quantity`] ?? error?.fields[`lines[${index}].productId`]) : undefined}
+                  error={item.stock === null ? NO_INITIAL_LOAD : submitted ? (problems[index] ?? error?.fields[`lines[${index}].quantity`] ?? error?.fields[`lines[${index}].productId`]) : undefined}
                   onChange={(event) => {
                     const { value } = event.target
                     setLines((current) => current.map((line) => (line.item.id === item.id ? { ...line, quantity: value } : line)))

@@ -79,7 +79,7 @@ function Figures({ summary }: { summary: DashboardSummary }) {
               </li>
             ))}
           </ul>
-          <p className={styles.footnote}>«Sin dato» son los productos que todavía no tienen ninguna entrada registrada.</p>
+          <p className={styles.footnote}>«Sin dato» son los productos que todavía no tienen una carga inicial autorizada.</p>
         </Card>
 
         <Card

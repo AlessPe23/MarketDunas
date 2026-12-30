@@ -4,7 +4,7 @@ import type { DecimalString } from '@/shared/lib/decimal'
 /** Contratos de `GET /stock-movements` y `GET /goods-receipts`. */
 export interface StockMovement {
   id: number
-  /** Hoy solo existe «recepcion»; ventas y ajustes tendrán su propio tipo. */
+  /** «recepcion», «carga_inicial» o «ajuste». */
   type: string
   productId: number
   productCode: string
@@ -17,6 +17,13 @@ export interface StockMovement {
   goodsReceiptId: number | null
   supplierName: string | null
   documentReference: string | null
+  /** Solicitud que lo originó, su motivo y quién la presentó; `userName` es quien la autorizó. */
+  stockAdjustmentId: number | null
+  reason: string | null
+  requestedBy: string | null
+  /** Movimiento que este corrige y movimiento que lo corrigió. */
+  correctsMovementId: number | null
+  correctedByMovementId: number | null
 }
 
 export interface GoodsReceipt {
@@ -32,4 +39,14 @@ export interface GoodsReceipt {
 export const readMovements = (json: unknown) => json as Page<StockMovement>
 export const readReceipts = (json: unknown) => json as Page<GoodsReceipt>
 
-export const MOVEMENT_LABEL: Readonly<Record<string, string>> = { recepcion: 'Entrada de mercadería' }
+/** Clase de movimiento: la entrada o el motivo de la solicitud. Son los valores del filtro `kind` de la API. */
+export const movementKind = (movement: StockMovement) => movement.reason ?? movement.type
+export const MOVEMENT_KIND_LABEL: Readonly<Record<string, string>> = {
+  recepcion: 'Entrada de mercadería',
+  carga_inicial: 'Carga inicial',
+  diferencia_conteo: 'Diferencia de conteo',
+  merma: 'Merma',
+  deterioro: 'Deterioro',
+  error_registro: 'Corrección de registro',
+}
+export const movementLabel = (movement: StockMovement) => MOVEMENT_KIND_LABEL[movementKind(movement)] ?? movement.type

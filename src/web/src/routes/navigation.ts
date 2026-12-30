@@ -1,5 +1,5 @@
 import type { Permission } from '@/features/session/session'
-import { BarChart3, Boxes, ClipboardCheck, History, LayoutDashboard, Palette, Repeat, ShoppingBasket, Tags, Truck, Users } from '@/design-system/icons'
+import { BarChart3, Boxes, ClipboardCheck, History, LayoutDashboard, PencilLine, Palette, Repeat, Scale, ShieldCheck, ShoppingBasket, Tags, Truck, Users } from '@/design-system/icons'
 import type { ComponentType } from 'react'
 
 export interface NavItem {
@@ -27,6 +27,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: 'dashboard', label: 'Panel general', path: '/', icon: LayoutDashboard },
       { id: 'inventory', label: 'Inventario', path: '/inventario', icon: Boxes },
       { id: 'receipts', label: 'Entradas', path: '/entradas', icon: Truck },
+      { id: 'adjustments', label: 'Conteos y ajustes', path: '/ajustes', icon: PencilLine },
+      { id: 'authorizations', label: 'Autorizaciones', path: '/autorizaciones', icon: ShieldCheck, permission: 'inventory.authorize' },
+      { id: 'differences', label: 'Diferencias', path: '/diferencias', icon: Scale },
       { id: 'movements', label: 'Movimientos', path: '/movimientos', icon: History },
       { id: 'catalog', label: 'Catálogo', path: '/catalogo', icon: Tags },
     ],

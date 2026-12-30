@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { ArrowDownLeft, Check, PencilLine, X } from '@/design-system/icons'
+import { ArrowDownLeft, ArrowUpRight, Check, PencilLine, X } from '@/design-system/icons'
 import { useCatalog } from '@/features/catalog/state/catalogContext'
-import { MOVEMENT_LABEL, readMovements } from '@/features/inventory/data/movements'
-import { withSymbol } from '@/features/inventory/domain/quantity'
+import { movementLabel, readMovements } from '@/features/inventory/data/movements'
+import { signedWithSymbol } from '@/features/inventory/domain/quantity'
 import { STATUS_LABEL, readSuggestions, statusOf, withProducts } from '@/features/suggestions/domain/model'
 import { QueryView } from '@/shared/api/QueryView'
 import { useQuery } from '@/shared/api/useQuery'
@@ -11,7 +11,7 @@ import { formatWhen } from '@/shared/lib/dates'
 import styles from '../DashboardScreen.module.css'
 
 const VISIBLE = 8
-const ICON = { movement: ArrowDownLeft, pending: Check, accepted: Check, modified: PencilLine, rejected: X } as const
+const ICON = { movement: ArrowDownLeft, removal: ArrowUpRight, pending: Check, accepted: Check, modified: PencilLine, rejected: X } as const
 interface Event {
   id: string
   kind: keyof typeof ICON
@@ -26,17 +26,17 @@ export function RecentActivity() {
   const movements = useQuery(`/stock-movements?pageSize=${VISIBLE}`, readMovements)
   const decisions = useQuery(`/purchase-suggestions?decided=true&pageSize=${VISIBLE}`, readSuggestions)
   const events = useMemo(() => {
-    const received = (movements.data?.items ?? []).map((entry): Event => ({
+    const moved = (movements.data?.items ?? []).map((entry): Event => ({
       id: `m${entry.id}`,
-      kind: 'movement',
-      title: MOVEMENT_LABEL[entry.type] ?? entry.type,
-      detail: `${withSymbol(entry.quantity, entry.unitSymbol)} de ${entry.productName}`,
+      kind: entry.quantity.startsWith('-') ? 'removal' : 'movement',
+      title: movementLabel(entry),
+      detail: `${signedWithSymbol(entry.quantity, entry.unitSymbol)} de ${entry.productName}`,
       at: entry.occurredAt,
     }))
     const decided = withProducts(decisions.data?.items ?? [], items).flatMap((entry): Event[] =>
       entry.decision ? [{ id: `d${entry.id}`, kind: statusOf(entry), title: `Sugerencia ${STATUS_LABEL[statusOf(entry)].toLowerCase()}`, detail: entry.product.name, at: entry.decision.decidedAt }] : [],
     )
-    return [...received, ...decided].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, VISIBLE)
+    return [...moved, ...decided].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, VISIBLE)
   }, [movements.data, decisions.data, items])
 
   return (
@@ -45,7 +45,7 @@ export function RecentActivity() {
         <QueryView query={decisions} label="Cargando decisiones">
           {() =>
             events.length === 0 ? (
-              <p className={styles.rowSub}>Las entradas de mercadería y las decisiones de compra aparecerán aquí.</p>
+              <p className={styles.rowSub}>Los movimientos de inventario y las decisiones de compra aparecerán aquí.</p>
             ) : (
               <ol role="list" className={styles.timeline}>
                 {events.map((event) => {

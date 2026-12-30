@@ -13,12 +13,14 @@ public sealed class StockBalance
 }
 
 /// <summary>
-/// Historial de existencias: no se edita ni se borra. Hoy el único origen es la recepción. Las ventas (D8) y los ajustes
-/// (D11) agregarán su columna de origen y ampliarán <c>CK_StockMovement_Source</c>, como define el diseño V2.1.
+/// Historial de existencias: no se edita ni se borra. Nace de una recepción o de una solicitud autorizada (D11).
+/// Las ventas (D8) agregarán su columna de origen y ampliarán <c>CK_StockMovement_Source</c>.
 /// </summary>
 public sealed class StockMovement
 {
     public const string Receipt = "recepcion";
+    public const string InitialLoad = "carga_inicial";
+    public const string Adjustment = "ajuste";
 
     public long Id { get; set; }
     public int ProductId { get; set; }
@@ -26,10 +28,18 @@ public sealed class StockMovement
     public decimal Quantity { get; set; }
     public decimal BalanceAfter { get; set; }
     public long? GoodsReceiptLineId { get; set; }
+    public long? StockAdjustmentLineId { get; set; }
+
+    /// <summary>Movimiento original que este compensa. Cada uno se corrige una sola vez.</summary>
+    public long? CorrectsMovementId { get; set; }
+
+    /// <summary>Quien registró la entrada o quien autorizó la solicitud.</summary>
     public int UserId { get; set; }
     public DateTime OccurredAt { get; set; }
     public Product? Product { get; set; }
     public GoodsReceiptLine? GoodsReceiptLine { get; set; }
+    public StockAdjustmentLine? StockAdjustmentLine { get; set; }
+    public StockMovement? CorrectsMovement { get; set; }
     public User? User { get; set; }
 }
 

@@ -1,5 +1,6 @@
 using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
+using MarketDunas.Api.Modules.Inventory;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,11 +54,20 @@ public sealed class ProductService(MarketDunasDbContext db)
             return problem!;
         }
 
-        // Las cantidades del historial están en la unidad vigente: cambiarla alteraría su significado.
-        if (product.UnitCode != resolved.UnitCode && await db.StockMovements.AnyAsync(movement => movement.ProductId == id, cancellationToken))
+        // Las cantidades del historial y de las solicitudes abiertas están en la unidad vigente: cambiarla alteraría su significado.
+        if (product.UnitCode != resolved.UnitCode)
         {
-            return ApiProblems.Create(
-                StatusCodes.Status409Conflict, "product_unit_locked", "El producto ya tiene movimientos: su unidad de medida no se puede cambiar.");
+            if (await db.StockMovements.AnyAsync(movement => movement.ProductId == id, cancellationToken))
+            {
+                return ApiProblems.Create(
+                    StatusCodes.Status409Conflict, "product_unit_locked", "El producto ya tiene movimientos: su unidad de medida no se puede cambiar.");
+            }
+
+            if (await db.StockAdjustmentLines.AnyAsync(line => line.ProductId == id && StockAdjustment.Open.Contains(line.StockAdjustment!.Status), cancellationToken))
+            {
+                return ApiProblems.Create(
+                    StatusCodes.Status409Conflict, "product_unit_locked", "El producto figura en un conteo o una solicitud sin resolver: su unidad de medida no se puede cambiar.");
+            }
         }
 
         resolved.ApplyTo(product);

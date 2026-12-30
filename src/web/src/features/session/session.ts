@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 
 /** Permisos que protege el servidor. Aquí solo sirven para no ofrecer acciones que rechazaría. */
-export type Permission = 'catalog.manage' | 'catalog.import' | 'inventory.receive' | 'suggestions.manage' | 'access.manage'
+export type Permission = 'catalog.manage' | 'catalog.import' | 'inventory.receive' | 'inventory.adjust' | 'inventory.authorize' | 'suggestions.manage' | 'access.manage'
 
 export interface SessionUser {
   id: number

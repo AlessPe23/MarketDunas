@@ -435,6 +435,185 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockAdjustment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("DecidedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DocumentReference")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("ExecutedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("RequestedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("RequestedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_StockAdjustment_ClientRequest");
+
+                    b.HasIndex("DecidedByUserId");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("Status", "RequestedAt")
+                        .HasDatabaseName("IX_StockAdjustment_Status");
+
+                    b.ToTable("StockAdjustment", null, t =>
+                        {
+                            t.HasTrigger("TR_StockAdjustment_Flow");
+
+                            t.HasCheckConstraint("CK_StockAdjustment_Dates", "([RequestedAt] IS NULL OR [RequestedAt] >= [CreatedAt]) AND ([DecidedAt] IS NULL OR [DecidedAt] >= [RequestedAt]) AND ([ExecutedAt] IS NULL OR [ExecutedAt] >= [DecidedAt])");
+
+                            t.HasCheckConstraint("CK_StockAdjustment_InitialDocument", "[Reason] <> 'carga_inicial' OR ([DocumentReference] IS NOT NULL AND LEN(LTRIM([DocumentReference])) > 0)");
+
+                            t.HasCheckConstraint("CK_StockAdjustment_LossNotes", "[Reason] NOT IN ('merma','deterioro') OR ([Notes] IS NOT NULL AND LEN(LTRIM([Notes])) > 0)");
+
+                            t.HasCheckConstraint("CK_StockAdjustment_Reason", "[Reason] IN ('carga_inicial','diferencia_conteo','merma','deterioro','error_registro')");
+
+                            t.HasCheckConstraint("CK_StockAdjustment_Separation", "[DecidedByUserId] IS NULL OR [DecidedByUserId] <> [RequestedByUserId]");
+
+                            t.HasCheckConstraint("CK_StockAdjustment_Status", "([Status] IN ('borrador','descartada') AND [RequestedAt] IS NULL AND [DecidedByUserId] IS NULL AND [DecidedAt] IS NULL AND [DecisionNote] IS NULL AND [ExecutedAt] IS NULL)\nOR ([Status] = 'pendiente' AND [RequestedAt] IS NOT NULL AND [DecidedByUserId] IS NULL AND [DecidedAt] IS NULL AND [DecisionNote] IS NULL AND [ExecutedAt] IS NULL)\nOR ([Status] = 'rechazada' AND [RequestedAt] IS NOT NULL AND [DecidedByUserId] IS NOT NULL AND [DecidedAt] IS NOT NULL AND [DecisionNote] IS NOT NULL AND LEN(LTRIM([DecisionNote])) > 0 AND [ExecutedAt] IS NULL)\nOR ([Status] = 'ejecutada' AND [RequestedAt] IS NOT NULL AND [DecidedByUserId] IS NOT NULL AND [DecidedAt] IS NOT NULL AND [ExecutedAt] IS NOT NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockAdjustmentLine", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal?>("CorrectMovementQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<long?>("CorrectedMovementId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("CorrectedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("Difference")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComputedColumnSql("CONVERT(decimal(18,3), [CorrectedQuantity] - ISNULL([RegisteredQuantity], 0))", true);
+
+                    b.Property<long?>("LastMovementId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ObservedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<decimal?>("RegisteredQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<long>("StockAdjustmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "ProductId")
+                        .HasName("UQ_StockAdjustmentLine_Id_Product");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("IX_StockAdjustmentLine_Product");
+
+                    b.HasIndex("UnitCode");
+
+                    b.HasIndex("CorrectedMovementId", "ProductId");
+
+                    b.HasIndex("LastMovementId", "ProductId");
+
+                    b.HasIndex("StockAdjustmentId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_StockAdjustmentLine_Adjustment_Product");
+
+                    b.ToTable("StockAdjustmentLine", null, t =>
+                        {
+                            t.HasTrigger("TR_StockAdjustmentLine_Frozen");
+
+                            t.HasCheckConstraint("CK_StockAdjustmentLine_Correction", "([CorrectedMovementId] IS NULL AND [CorrectMovementQuantity] IS NULL) OR ([CorrectedMovementId] IS NOT NULL AND [CorrectMovementQuantity] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_StockAdjustmentLine_Observed", "[ObservedAt] <= [RecordedAt]");
+
+                            t.HasCheckConstraint("CK_StockAdjustmentLine_Quantity", "[CorrectedQuantity] >= 0 AND ([RegisteredQuantity] IS NULL OR [RegisteredQuantity] >= 0)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockBalance", b =>
                 {
                     b.Property<int>("ProductId")
@@ -468,6 +647,9 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<long?>("CorrectsMovementId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("GoodsReceiptLineId")
                         .HasColumnType("bigint");
 
@@ -482,6 +664,9 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<long?>("StockAdjustmentLineId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -493,24 +678,54 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "ProductId")
+                        .HasName("UQ_StockMovement_Id_Product");
+
+                    b.HasIndex("CorrectsMovementId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockMovement_Corrects")
+                        .HasFilter("[CorrectsMovementId] IS NOT NULL");
+
                     b.HasIndex("GoodsReceiptLineId")
                         .IsUnique()
                         .HasDatabaseName("UX_StockMovement_ReceiptLine")
                         .HasFilter("[GoodsReceiptLineId] IS NOT NULL");
 
+                    b.HasIndex("ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockMovement_InitialLoad")
+                        .HasFilter("[Type] = 'carga_inicial'");
+
+                    b.HasIndex("StockAdjustmentLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockMovement_AdjustmentLine")
+                        .HasFilter("[StockAdjustmentLineId] IS NOT NULL");
+
                     b.HasIndex("UserId");
+
+                    b.HasIndex("CorrectsMovementId", "ProductId");
 
                     b.HasIndex("GoodsReceiptLineId", "ProductId");
 
                     b.HasIndex("ProductId", "Id")
                         .HasDatabaseName("IX_StockMovement_Product");
 
+                    b.HasIndex("StockAdjustmentLineId", "ProductId")
+                        .IsUnique()
+                        .HasFilter("[StockAdjustmentLineId] IS NOT NULL");
+
                     b.ToTable("StockMovement", null, t =>
                         {
+                            t.HasTrigger("TR_StockMovement_Immutable");
+
+                            t.HasTrigger("TR_StockMovement_Origin");
+
                             t.HasCheckConstraint("CK_StockMovement_Balance", "[BalanceAfter] >= 0");
 
-                            t.HasCheckConstraint("CK_StockMovement_Source", "[Type] = 'recepcion' AND [GoodsReceiptLineId] IS NOT NULL AND [Quantity] > 0");
+                            t.HasCheckConstraint("CK_StockMovement_Source", "([Type] = 'recepcion' AND [GoodsReceiptLineId] IS NOT NULL AND [StockAdjustmentLineId] IS NULL AND [CorrectsMovementId] IS NULL AND [Quantity] > 0)\nOR ([Type] = 'carga_inicial' AND [GoodsReceiptLineId] IS NULL AND [StockAdjustmentLineId] IS NOT NULL AND [CorrectsMovementId] IS NULL AND [Quantity] >= 0 AND [BalanceAfter] = [Quantity])\nOR ([Type] = 'ajuste' AND [GoodsReceiptLineId] IS NULL AND [StockAdjustmentLineId] IS NOT NULL AND [Quantity] <> 0)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("MarketDunas.Api.Modules.Suggestions.PurchaseSuggestion", b =>
@@ -762,6 +977,70 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockAdjustment", b =>
+                {
+                    b.HasOne("MarketDunas.Api.Modules.Access.User", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_StockAdjustment_DecidedBy");
+
+                    b.HasOne("MarketDunas.Api.Modules.Access.User", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockAdjustment_RequestedBy");
+
+                    b.Navigation("DecidedBy");
+
+                    b.Navigation("RequestedBy");
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockAdjustmentLine", b =>
+                {
+                    b.HasOne("MarketDunas.Api.Modules.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockAdjustmentLine_Product");
+
+                    b.HasOne("MarketDunas.Api.Modules.Inventory.StockAdjustment", "StockAdjustment")
+                        .WithMany("Lines")
+                        .HasForeignKey("StockAdjustmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockAdjustmentLine_Adjustment");
+
+                    b.HasOne("MarketDunas.Api.Modules.Catalog.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("UnitCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockAdjustmentLine_Unit");
+
+                    b.HasOne("MarketDunas.Api.Modules.Inventory.StockMovement", "CorrectedMovement")
+                        .WithMany()
+                        .HasForeignKey("CorrectedMovementId", "ProductId")
+                        .HasPrincipalKey("Id", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_StockAdjustmentLine_CorrectedMovement");
+
+                    b.HasOne("MarketDunas.Api.Modules.Inventory.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("LastMovementId", "ProductId")
+                        .HasPrincipalKey("Id", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_StockAdjustmentLine_LastMovement");
+
+                    b.Navigation("CorrectedMovement");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("StockAdjustment");
+                });
+
             modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockBalance", b =>
                 {
                     b.HasOne("MarketDunas.Api.Modules.Catalog.Product", "Product")
@@ -787,6 +1066,13 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("MarketDunas.Api.Modules.Inventory.StockMovement", "CorrectsMovement")
+                        .WithMany()
+                        .HasForeignKey("CorrectsMovementId", "ProductId")
+                        .HasPrincipalKey("Id", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_StockMovement_Corrects");
+
                     b.HasOne("MarketDunas.Api.Modules.Inventory.GoodsReceiptLine", "GoodsReceiptLine")
                         .WithMany()
                         .HasForeignKey("GoodsReceiptLineId", "ProductId")
@@ -794,9 +1080,20 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_StockMovement_ReceiptLine");
 
+                    b.HasOne("MarketDunas.Api.Modules.Inventory.StockAdjustmentLine", "StockAdjustmentLine")
+                        .WithOne("Movement")
+                        .HasForeignKey("MarketDunas.Api.Modules.Inventory.StockMovement", "StockAdjustmentLineId", "ProductId")
+                        .HasPrincipalKey("MarketDunas.Api.Modules.Inventory.StockAdjustmentLine", "Id", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_StockMovement_AdjustmentLine");
+
+                    b.Navigation("CorrectsMovement");
+
                     b.Navigation("GoodsReceiptLine");
 
                     b.Navigation("Product");
+
+                    b.Navigation("StockAdjustmentLine");
 
                     b.Navigation("User");
                 });
@@ -886,6 +1183,16 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.GoodsReceipt", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockAdjustment", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Inventory.StockAdjustmentLine", b =>
+                {
+                    b.Navigation("Movement");
                 });
 
             modelBuilder.Entity("MarketDunas.Api.Modules.Suggestions.PurchaseSuggestion", b =>

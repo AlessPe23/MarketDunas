@@ -44,7 +44,7 @@ export function ReceiptsScreen() {
         <QueryView query={query} label="Cargando entradas">
           {({ items, total }) =>
             total === 0 ? (
-              <EmptyState icon={<Truck size={20} />} title="Todavía no hay entradas registradas" description="Al registrar la primera, los productos recibidos mostrarán su existencia en el inventario." />
+              <EmptyState icon={<Truck size={20} />} title="Todavía no hay entradas registradas" description="Un producto puede recibir entradas después de su carga inicial." />
             ) : (
               <>
                 <ul role="list" className={styles.receipts}>

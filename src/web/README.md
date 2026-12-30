@@ -11,7 +11,11 @@ Aplicación web (React 19 + TypeScript + Vite 8) del proyecto de tesis *«Desarr
 | `/` | Panel general |
 | `/inventario` | Existencias (`?estado=`, `?buscar=`) |
 | `/entradas` | Entradas de mercadería (`?producto=<id>` abre el registro) |
-| `/movimientos` | Historial de existencias (`?producto=<id>`) |
+| `/ajustes` | Conteos y solicitudes de ajuste (`?estado=`, `?motivo=`, `?nuevo=<motivo>`) |
+| `/ajustes/:id` | Hoja de conteo, vista previa, detalle y decisión |
+| `/autorizaciones` | Solicitudes por autorizar |
+| `/diferencias` | Diferencias por motivo y comprobación de saldos (`?motivo=`) |
+| `/movimientos` | Historial de existencias (`?producto=<id>`, `?clase=`) |
 | `/catalogo` | Productos, categorías, proveedores y unidades (`?editar=<id>`) |
 | `/catalogo/importar` | Importación desde Excel, con revisión previa |
 | `/sugerencias` | Sugerencias por evaluar (`?sugerencia=<id>`, `?solicitar=<producto>`). `/pedidos` redirige aquí |

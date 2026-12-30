@@ -1,5 +1,6 @@
 using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
+using MarketDunas.Api.Modules.Inventory;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -123,6 +124,13 @@ public sealed class ReferenceService(MarketDunasDbContext db)
             && await db.StockMovements.AnyAsync(movement => movement.Product!.UnitCode == unit.Code && movement.Quantity % 1 != 0, cancellationToken))
         {
             return Conflict("unit_has_fractions", "Hay movimientos con decimales en esta unidad: debe seguir admitiéndolos.");
+        }
+        else if (unit.AllowsFractions && !allowsFractions
+            && await db.StockAdjustmentLines.AnyAsync(
+                line => line.UnitCode == unit.Code && StockAdjustment.Open.Contains(line.StockAdjustment!.Status) && (line.CorrectedQuantity % 1 != 0 || line.Difference % 1 != 0),
+                cancellationToken))
+        {
+            return Conflict("unit_has_fractions", "Hay solicitudes de inventario sin resolver con decimales en esta unidad: debe seguir admitiéndolos.");
         }
 
         unit.Name = name;

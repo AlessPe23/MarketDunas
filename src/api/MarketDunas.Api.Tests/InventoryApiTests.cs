@@ -17,22 +17,36 @@ public sealed class InventoryApiTests(TestApi api)
     [Fact]
     public async Task Una_entrada_aumenta_la_existencia_y_deja_un_movimiento_con_su_origen()
     {
-        var id = await AddProductAsync(allowsFractions: true);
+        var id = await AddCountedProductAsync(allowsFractions: true);
         await ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (id, "10")));
         var receipt = await ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (id, "2.125")));
 
         Assert.Equal("12.125", (string?)receipt["lines"]![0]!["balanceAfter"]);
         Assert.Equal("12.125", await StockAsync(id));
         var movements = await ApiAssert.OkAsync(_client.GetAsync($"/api/v1/stock-movements?productId={id}", Cancel));
-        Assert.Equal(["2.125", "10"], movements["items"]!.AsArray().Select(movement => (string)movement!["quantity"]!));
+        Assert.Equal(["2.125", "10", "0"], movements["items"]!.AsArray().Select(movement => (string)movement!["quantity"]!));
         Assert.Equal((long)receipt["id"]!, (long)movements["items"]![0]!["goodsReceiptId"]!);
         Assert.EndsWith("Z", (string?)movements["items"]![0]!["occurredAt"], StringComparison.Ordinal);
     }
 
     [Fact]
+    public async Task Una_entrada_no_convierte_un_producto_sin_dato_en_existencia()
+    {
+        var loaded = await AddCountedProductAsync();
+        var unknown = await AddProductAsync();
+        var problem = await ApiAssert.ProblemAsync(ReceiveAsync(Guid.NewGuid(), (loaded, "5"), (unknown, "5")), HttpStatusCode.UnprocessableEntity, "receipt_rejected");
+        Assert.Contains("Sin dato", (string?)problem["errors"]!["lines[1].productId"], StringComparison.Ordinal);
+        Assert.Null(await StockAsync(unknown));
+        Assert.Equal("0", await StockAsync(loaded));
+        Assert.False(await api.WithDbAsync(db => db.StockMovements.AnyAsync(movement => movement.ProductId == unknown)));
+        await ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (loaded, "5")));
+        Assert.Equal("5", await StockAsync(loaded));
+    }
+
+    [Fact]
     public async Task Repetir_el_mismo_envio_no_duplica_la_entrada()
     {
-        var id = await AddProductAsync();
+        var id = await AddCountedProductAsync();
         var request = Guid.NewGuid();
         var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => ApiAssert.OkAsync(ReceiveAsync(request, (id, "4")))));
         Assert.Single(responses.Select(response => (long)response["id"]!).Distinct());
@@ -40,9 +54,9 @@ public sealed class InventoryApiTests(TestApi api)
     }
 
     [Fact]
-    public async Task Entradas_simultaneas_de_un_producto_nuevo_suman_todas()
+    public async Task Entradas_simultaneas_de_un_producto_en_cero_suman_todas()
     {
-        var id = await AddProductAsync();
+        var id = await AddCountedProductAsync();
         await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (id, "3")))));
         Assert.Equal("30", await StockAsync(id));
         Assert.Equal(30m, await api.WithDbAsync(db => db.StockMovements.Where(movement => movement.ProductId == id).SumAsync(movement => movement.Quantity)));
@@ -52,12 +66,12 @@ public sealed class InventoryApiTests(TestApi api)
     [Fact]
     public async Task Si_una_linea_no_es_valida_no_se_guarda_ninguna()
     {
-        var valid = await AddProductAsync();
+        var valid = await AddCountedProductAsync();
         var inactive = await AddProductAsync(isActive: false);
-        var whole = await AddProductAsync();
+        var whole = await AddCountedProductAsync();
         var problem = await ApiAssert.ProblemAsync(ReceiveAsync(Guid.NewGuid(), (valid, "5"), (inactive, "1"), (whole, "1.5"), (int.MaxValue, "1")), HttpStatusCode.UnprocessableEntity, "receipt_rejected");
         Assert.Equal(["lines[1].productId", "lines[2].quantity", "lines[3].productId"], problem["errors"]!.AsObject().Select(error => error.Key).Order());
-        Assert.Null(await StockAsync(valid));
+        Assert.Equal("0", await StockAsync(valid));
     }
 
     [Theory]
@@ -67,7 +81,7 @@ public sealed class InventoryApiTests(TestApi api)
     [InlineData("mucho")]
     public async Task Rechaza_cantidades_que_no_son_validas(string quantity)
     {
-        var id = await AddProductAsync(allowsFractions: true);
+        var id = await AddCountedProductAsync(allowsFractions: true);
         await ApiAssert.ProblemAsync(ReceiveAsync(Guid.NewGuid(), (id, quantity)), HttpStatusCode.UnprocessableEntity, "receipt_rejected");
     }
 
@@ -83,19 +97,19 @@ public sealed class InventoryApiTests(TestApi api)
     [Fact]
     public async Task La_base_impide_stock_negativo_y_movimientos_sin_origen_o_de_otro_producto()
     {
-        var id = await AddProductAsync();
+        var id = await AddCountedProductAsync();
         var other = await AddProductAsync();
         await ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (id, "1")));
         await AssertRejectedAsync("CK_StockBalance_Quantity", $"UPDATE [StockBalance] SET [Quantity] = -1 WHERE [ProductId] = {id}");
-        await AssertRejectedAsync("CK_StockMovement_Source", $"UPDATE [StockMovement] SET [GoodsReceiptLineId] = NULL WHERE [ProductId] = {id}");
-        await AssertRejectedAsync("CK_StockMovement_Source", $"UPDATE [StockMovement] SET [Type] = 'ajuste' WHERE [ProductId] = {id}");
-        await AssertRejectedAsync("FK_StockMovement_ReceiptLine", $"UPDATE [StockMovement] SET [ProductId] = {other} WHERE [ProductId] = {id}");
+        await AssertRejectedAsync("CK_StockMovement_Source", $"UPDATE [StockMovement] SET [GoodsReceiptLineId] = NULL WHERE [ProductId] = {id} AND [Type] = 'recepcion'");
+        await AssertRejectedAsync("CK_StockMovement_Source", $"UPDATE [StockMovement] SET [Type] = 'ajuste' WHERE [ProductId] = {id} AND [Type] = 'recepcion'");
+        await AssertRejectedAsync("FK_StockMovement_ReceiptLine", $"UPDATE [StockMovement] SET [ProductId] = {other} WHERE [ProductId] = {id} AND [Type] = 'recepcion'");
     }
 
     [Fact]
     public async Task Con_movimientos_no_se_cambia_la_unidad_del_producto()
     {
-        var id = await AddProductAsync();
+        var id = await AddCountedProductAsync();
         await ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (id, "1")));
         var product = await ApiAssert.OkAsync(_client.GetAsync($"/api/v1/products/{id}", Cancel));
         var body = new { code = (string)product["code"]!, name = "Demo", unitCode = await CatalogData.AddUnitAsync(api), version = (string)product["version"]! };
@@ -106,7 +120,7 @@ public sealed class InventoryApiTests(TestApi api)
     public async Task El_panel_cuenta_lo_que_hay_en_la_base()
     {
         var before = await ApiAssert.OkAsync(_client.GetAsync("/api/v1/dashboard", Cancel));
-        var id = await AddProductAsync();
+        var id = await AddCountedProductAsync();
         await ApiAssert.OkAsync(ReceiveAsync(Guid.NewGuid(), (id, "7")));
         var after = await ApiAssert.OkAsync(_client.GetAsync("/api/v1/dashboard", Cancel));
         // Otras pruebas comparten la base, así que se comprueba el aumento mínimo y la coherencia interna.
@@ -135,6 +149,14 @@ public sealed class InventoryApiTests(TestApi api)
     }
 
     private Task<int> AddProductAsync(bool allowsFractions = false, bool isActive = true) => CatalogData.AddProductAsync(api, allowsFractions, isActive);
+
+    /// <summary>Producto con carga inicial en cero: sin ella está «Sin dato» y no admite entradas.</summary>
+    private async Task<int> AddCountedProductAsync(bool allowsFractions = false)
+    {
+        var id = await AddProductAsync(allowsFractions);
+        await CatalogData.LoadStockAsync(api, _client, "0", id);
+        return id;
+    }
 
     private Task<HttpResponseMessage> ReceiveAsync(Guid clientRequestId, params (int ProductId, string Quantity)[] lines) =>
         _client.PostAsJsonAsync(Receipts, new { clientRequestId, lines = lines.Select(line => new { productId = line.ProductId, quantity = line.Quantity }) }, Cancel);

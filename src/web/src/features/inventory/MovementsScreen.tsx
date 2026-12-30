@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { Button, Card, DataTable, EmptyState, MEDIA, PageHeader, Pager } from '@/design-system'
+import { Link, useSearchParams } from 'react-router'
+import { Button, Card, DataTable, EmptyState, MEDIA, PageHeader, Pager, Select } from '@/design-system'
 import { History, X } from '@/design-system/icons'
 import { useCatalog } from '@/features/catalog/state/catalogContext'
 import { QueryView } from '@/shared/api/QueryView'
@@ -8,13 +8,32 @@ import { useQuery } from '@/shared/api/useQuery'
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import { formatDateTime } from '@/shared/lib/dates'
 import { ProductPicker } from './components/ProductPicker'
-import { MOVEMENT_LABEL, readMovements } from './data/movements'
+import { MOVEMENT_KIND_LABEL, movementLabel, readMovements } from './data/movements'
 import type { StockMovement } from './data/movements'
-import { withSymbol } from './domain/quantity'
+import { signedWithSymbol, withSymbol } from './domain/quantity'
 import { PAGE_SIZES } from './hooks/useInventoryView'
 import styles from './Records.module.css'
 
-const origin = (movement: StockMovement) => [movement.supplierName, movement.documentReference].filter(Boolean).join(' · ') || 'Sin indicar'
+/** De dónde salió: la solicitud, el proveedor o el documento, y su relación con una corrección. */
+function Origin({ movement }: { movement: StockMovement }) {
+  const text = [movement.supplierName, movement.documentReference].filter(Boolean).join(' · ')
+  return (
+    <span className={styles.main}>
+      {movement.stockAdjustmentId === null ? (
+        <span>{text || 'Sin indicar'}</span>
+      ) : (
+        <Link to={`/ajustes/${movement.stockAdjustmentId}`} className={styles.link}>
+          Solicitud {movement.stockAdjustmentId}
+          {text ? ` · ${text}` : null}
+        </Link>
+      )}
+      {movement.correctsMovementId === null ? null : <span className={styles.muted}>Corrige el movimiento {movement.correctsMovementId}</span>}
+      {movement.correctedByMovementId === null ? null : <span className={styles.muted}>Corregido por el movimiento {movement.correctedByMovementId}</span>}
+    </span>
+  )
+}
+
+const responsible = (movement: StockMovement) => (movement.requestedBy === null ? movement.userName : `Solicitó ${movement.requestedBy}. Autorizó ${movement.userName}.`)
 
 /** Historial de existencias: cada cambio con su cantidad, saldo, origen y responsable. `?producto=<id>` lo filtra. */
 export function MovementsScreen() {
@@ -24,10 +43,21 @@ export function MovementsScreen() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[1])
   const product = products.find((item) => String(item.id) === params.get('producto')) ?? null
-  const query = useQuery(`/stock-movements?page=${page}&pageSize=${pageSize}${product ? `&productId=${product.id}` : ''}`, readMovements)
-  const filter = (id: number | null) => {
+  const kind = Object.keys(MOVEMENT_KIND_LABEL).find((value) => value === params.get('clase')) ?? ''
+  const query = useQuery(`/stock-movements?page=${page}&pageSize=${pageSize}${product ? `&productId=${product.id}` : ''}${kind ? `&kind=${kind}` : ''}`, readMovements)
+  const set = (name: string, value: string | null) => {
     setPage(1)
-    setParams(id === null ? {} : { producto: String(id) }, { replace: true })
+    setParams(
+      (current) => {
+        if (value) current.set(name, value)
+        else current.delete(name)
+        return current
+      },
+      { replace: true },
+    )
+  }
+  const filter = (id: number | null) => {
+    set('producto', id === null ? null : String(id))
   }
 
   return (
@@ -61,14 +91,28 @@ export function MovementsScreen() {
               }}
             />
           )}
+          <Select
+            label="Clase de movimiento"
+            value={kind}
+            onChange={(event) => {
+              set('clase', event.target.value)
+            }}
+          >
+            <option value="">Todas</option>
+            {Object.entries(MOVEMENT_KIND_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
         </div>
         <QueryView query={query} label="Cargando movimientos">
           {({ items, total }) =>
             total === 0 ? (
               <EmptyState
                 icon={<History size={20} />}
-                title={product ? 'Este producto no tiene movimientos' : 'Todavía no hay movimientos'}
-                description="Cada entrada de mercadería que registres aparecerá aquí con la existencia resultante."
+                title={kind ? 'Ningún movimiento coincide' : product ? 'Este producto no tiene movimientos' : 'Todavía no hay movimientos'}
+                description="Las entradas y los ajustes autorizados aparecerán aquí con la existencia resultante."
               />
             ) : (
               <>
@@ -79,14 +123,13 @@ export function MovementsScreen() {
                         <span className={styles.main}>
                           <strong>{movement.productName}</strong>
                           <span className={styles.muted}>
-                            {MOVEMENT_LABEL[movement.type] ?? movement.type} · {formatDateTime(movement.occurredAt)}
+                            {movementLabel(movement)} N.º {movement.id} · {formatDateTime(movement.occurredAt)}
                           </span>
-                          <span className={styles.muted}>
-                            {origin(movement)} · {movement.userName}
-                          </span>
+                          <Origin movement={movement} />
+                          <span className={styles.muted}>{responsible(movement)}</span>
                         </span>
                         <span className={styles.figures}>
-                          <strong className="num">+{withSymbol(movement.quantity, movement.unitSymbol)}</strong>
+                          <strong className="num">{signedWithSymbol(movement.quantity, movement.unitSymbol)}</strong>
                           <span className={styles.muted}>Quedaron {withSymbol(movement.balanceAfter, movement.unitSymbol)}</span>
                         </span>
                       </li>
@@ -119,13 +162,20 @@ export function MovementsScreen() {
                               <span className={styles.muted}>{movement.productCode}</span>
                             </span>
                           </td>
-                          <td>{MOVEMENT_LABEL[movement.type] ?? movement.type}</td>
+                          <td>
+                            <span className={styles.main}>
+                              {movementLabel(movement)}
+                              <span className={styles.muted}>N.º {movement.id}</span>
+                            </span>
+                          </td>
                           <td className="end num">
-                            <strong>+{withSymbol(movement.quantity, movement.unitSymbol)}</strong>
+                            <strong>{signedWithSymbol(movement.quantity, movement.unitSymbol)}</strong>
                           </td>
                           <td className="end num">{withSymbol(movement.balanceAfter, movement.unitSymbol)}</td>
-                          <td>{origin(movement)}</td>
-                          <td>{movement.userName}</td>
+                          <td>
+                            <Origin movement={movement} />
+                          </td>
+                          <td>{responsible(movement)}</td>
                         </tr>
                       ))}
                     </tbody>

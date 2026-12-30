@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 /** Vistas de la aplicación que se recorren en las comprobaciones generales. */
-export const VIEWS = ['/', '/inventario', '/entradas', '/movimientos', '/catalogo', '/catalogo/importar', '/sugerencias', '/evaluacion', '/evaluacion?vista=anteriores', '/reposicion', '/indicadores', '/accesos'] as const
+export const VIEWS = ['/', '/inventario', '/entradas', '/ajustes', '/ajustes/1', '/ajustes/2', '/ajustes/3', '/autorizaciones', '/diferencias', '/movimientos', '/catalogo', '/catalogo/importar', '/sugerencias', '/evaluacion', '/evaluacion?vista=anteriores', '/reposicion', '/indicadores', '/accesos'] as const
 
 export const SEEDED_PRODUCTS = 60
 /** Los primeros de la lista reciben una entrada; el resto queda sin existencia registrada. */
@@ -33,6 +33,21 @@ export async function call<T>(request: APIRequestContext, method: 'GET' | 'POST'
   const response = await request.fetch(`/api/v1${path}`, { method, headers, data })
   expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBe(true)
   return (await response.json()) as T
+}
+
+export interface SavedAdjustment {
+  request: { id: number; status: string; decisionNote: string | null }
+  lines: { productId: number; correctedQuantity: string; difference: string; movement: { balanceAfter: string } | null }[]
+}
+
+/** Prepara una solicitud por la API; con `authorizer` además la autoriza. Cada línea lleva el campo propio de su motivo. */
+export async function adjust(request: APIRequestContext, reason: string, lines: readonly { productId: number; [field: string]: unknown }[], { submit = true, authorizer }: { submit?: boolean; authorizer?: APIRequestContext } = {}) {
+  const { request: created } = await call<SavedAdjustment>(request, 'POST', '/stock-adjustments', { clientRequestId: crypto.randomUUID(), reason, documentReference: 'PLANILLA-1', notes: 'Preparado para la prueba' })
+  const path = `/stock-adjustments/${created.id}`
+  for (const { productId, ...line } of lines) await call(request, 'PUT', `${path}/lines/${productId}`, line)
+  if (submit) await call(request, 'POST', `${path}/submit`)
+  if (authorizer) await call(authorizer, 'POST', `${path}/authorize`, {})
+  return created.id
 }
 
 export interface SavedProduct {

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { SEEDED_PRODUCTS, SEEDED_WITH_STOCK, call } from './support/app.ts'
+import { SEEDED_PRODUCTS, SEEDED_WITH_STOCK, adjust, call } from './support/app.ts'
 import type { SavedProduct } from './support/app.ts'
-import { ADMIN, STORAGE_STATE } from './support/environment.ts'
+import { ADMIN, AUTHORIZER, AUTHORIZER_STATE, STORAGE_STATE } from './support/environment.ts'
 
-test('crea la primera cuenta desde la pantalla y registra los datos de prueba', async ({ page }) => {
+test('crea la primera cuenta desde la pantalla y registra los datos de prueba', async ({ page, browser }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Crear la primera cuenta' })).toBeVisible()
   const create = page.getByRole('button', { name: 'Crear cuenta y entrar' })
@@ -33,7 +33,18 @@ test('crea la primera cuenta desde la pantalla y registra los datos de prueba', 
     })
     ids.push(id)
   }
-  await call(request, 'POST', '/goods-receipts', { clientRequestId: crypto.randomUUID(), supplierId: supplier.id, documentReference: 'GUIA-1', lines: ids.slice(0, SEEDED_WITH_STOCK).map((productId, index) => ({ productId, quantity: String(index + 1) })) })
+  const role = await call<{ id: number }>(request, 'POST', '/roles', { name: 'Autoriza inventario', permissions: ['inventory.authorize'] })
+  await call(request, 'POST', '/users', { ...AUTHORIZER, roleIds: [role.id] })
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  await call(context.request, 'POST', '/auth/login', { userName: AUTHORIZER.userName, password: AUTHORIZER.password })
+  // Solicitud 1: carga inicial aplicada. 2: conteo por autorizar. 3: borrador de merma.
+  const counted = ids.slice(0, SEEDED_WITH_STOCK)
+  await adjust(request, 'carga_inicial', counted.map((productId) => ({ productId, countedQuantity: '0' })), { authorizer: context.request })
+  await call(request, 'POST', '/goods-receipts', { clientRequestId: crypto.randomUUID(), supplierId: supplier.id, documentReference: 'GUIA-1', lines: counted.map((productId, index) => ({ productId, quantity: String(index + 1) })) })
+  await adjust(request, 'diferencia_conteo', [{ productId: ids[9] ?? 0, countedQuantity: '8' }, { productId: ids[10] ?? 0, countedQuantity: '11' }])
+  await adjust(request, 'merma', [{ productId: ids[11] ?? 0, lostQuantity: '1' }], { submit: false })
+  await context.storageState({ path: AUTHORIZER_STATE })
+  await context.close()
   await call(request, 'POST', '/purchase-suggestions/requests', { clientRequestId: crypto.randomUUID(), productIds: ids.slice(0, 6) })
   await page.context().storageState({ path: STORAGE_STATE })
 })

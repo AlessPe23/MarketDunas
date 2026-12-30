@@ -25,6 +25,9 @@ public sealed class MarketDunasDbContext(DbContextOptions<MarketDunasDbContext> 
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
     public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
 
+    public DbSet<StockAdjustment> StockAdjustments => Set<StockAdjustment>();
+    public DbSet<StockAdjustmentLine> StockAdjustmentLines => Set<StockAdjustmentLine>();
+
     public DbSet<ForecastRun> ForecastRuns => Set<ForecastRun>();
     public DbSet<DemandForecast> DemandForecasts => Set<DemandForecast>();
 

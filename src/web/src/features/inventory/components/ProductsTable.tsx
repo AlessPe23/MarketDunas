@@ -112,6 +112,7 @@ function RowActions({ product, onOpen }: { product: InventoryItem; onOpen: Produ
       >
         Ver detalle
       </DropdownMenuItem>
+      {actions.load ? <DropdownMenuItem onSelect={actions.load}>Hacer carga inicial</DropdownMenuItem> : null}
       {actions.receive ? <DropdownMenuItem onSelect={actions.receive}>Registrar entrada</DropdownMenuItem> : null}
       <DropdownMenuItem onSelect={actions.movements}>Ver movimientos</DropdownMenuItem>
       {actions.edit ? <DropdownMenuItem onSelect={actions.edit}>Editar producto</DropdownMenuItem> : null}

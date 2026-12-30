@@ -70,6 +70,7 @@ export const api = {
   get: (path: string) => send('GET', path),
   post: (path: string, body?: unknown) => send('POST', path, body),
   put: (path: string, body: unknown) => send('PUT', path, body),
+  delete: (path: string) => send('DELETE', path),
 }
 
 /** Página de una lista del backend. */

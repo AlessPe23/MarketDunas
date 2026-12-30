@@ -86,6 +86,11 @@ function DetailActions({ product }: { product: InventoryItem }) {
   const actions = useProductActions(product)
   return (
     <>
+      {actions.load ? (
+        <Button variant="primary" onClick={actions.load}>
+          Hacer carga inicial
+        </Button>
+      ) : null}
       {actions.receive ? (
         <Button variant="primary" onClick={actions.receive}>
           Registrar entrada

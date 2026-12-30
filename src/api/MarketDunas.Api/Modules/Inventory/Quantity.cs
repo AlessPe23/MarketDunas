@@ -10,8 +10,11 @@ public static partial class Quantity
     [GeneratedRegex(@"^[0-9]{1,9}(\.[0-9]{1,3})?\z", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
 
-    /// <summary>Lee una cantidad mayor que cero y compatible con la unidad. Devuelve el motivo del rechazo, o nulo si es válida.</summary>
-    public static string? Read(string? text, bool allowsFractions, out decimal value)
+    /// <summary>
+    /// Lee una cantidad compatible con la unidad. Devuelve el motivo del rechazo, o nulo si es válida.
+    /// Debe ser mayor que cero, salvo en conteos y correcciones (<paramref name="allowZero"/>).
+    /// </summary>
+    public static string? Read(string? text, bool allowsFractions, out decimal value, bool allowZero = false)
     {
         value = 0;
         if (text is null || !Pattern().IsMatch(text) || !decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value))
@@ -19,7 +22,7 @@ public static partial class Quantity
             return "Debe ser un texto decimal con hasta 3 decimales, por ejemplo \"2.500\".";
         }
 
-        if (value <= 0)
+        if (value == 0 && !allowZero)
         {
             return "Debe ser mayor que cero.";
         }

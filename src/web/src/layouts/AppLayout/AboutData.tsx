@@ -28,7 +28,7 @@ export function AboutData({ compact = false }: { compact?: boolean }) {
           </div>
           <div>
             <dt>Existencias</dt>
-            <dd>Se forman con las entradas de mercadería registradas. «Sin dato» significa que el producto aún no tiene ninguna.</dd>
+            <dd>Nacen de un conteo físico autorizado (carga inicial) y cambian con las entradas y los ajustes. «Sin dato» significa que el producto aún no se ha contado; no es cero.</dd>
           </div>
           <div>
             <dt>Sugerencias de compra</dt>

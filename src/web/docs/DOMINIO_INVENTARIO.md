@@ -24,9 +24,9 @@ InventoryItem  = vista de lectura (producto + categoría + unidad + proveedor + 
 |---|---|
 | Tres estados: En stock, Agotado y Sin dato | `domain/stock.ts` |
 | No hay «Stock bajo»: falta definir a partir de qué cantidad (PR-04) | Pendiente |
-| La existencia solo cambia con un movimiento; hoy, con una entrada de mercadería | Regla aprobada; la aplica el servidor |
+| La existencia solo cambia con un movimiento: una entrada o una solicitud autorizada | Regla aprobada; la aplica el servidor |
 | No hay existencias negativas | Regla aprobada; la aplica la base de datos |
-| Ajustes, conteos y carga inicial | Pendiente (D11) |
+| Ajustes, conteos y carga inicial (D11) | `features/adjustments/domain/model.ts`; reglas en `src/api/README.md` |
 | Cantidad mayor que cero, hasta 3 decimales y solo si la unidad los admite | `domain/quantity.ts` y servidor |
 | Búsqueda por nombre, código, marca y proveedor, sin tildes ni mayúsculas | Interfaz, `domain/query.ts` |
 

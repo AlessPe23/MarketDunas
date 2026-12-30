@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test'
+import { expect, request, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { call, createProduct, open, section, uniqueCode } from '../support/app.ts'
+import { adjust, call, createProduct, open, section, uniqueCode } from '../support/app.ts'
 import type { SavedProduct } from '../support/app.ts'
-import { ADMIN } from '../support/environment.ts'
+import { ADMIN, AUTHORIZER_STATE, WEB_URL } from '../support/environment.ts'
 import { workbook } from '../support/xlsx.ts'
 
 /** Cada flujo actúa en la pantalla y después comprueba en la API lo que quedó en SQL Server. */
@@ -105,6 +105,12 @@ test('registra categoría, proveedor y unidad, y los conserva al recargar', asyn
 test('una entrada aumenta la existencia, deja un movimiento y actualiza el panel', async ({ page }) => {
   const code = uniqueCode('ENT')
   const product = await createProduct(page.request, code)
+  // «Sin dato» no recibe entradas: antes necesita su carga inicial.
+  await page.goto(`/entradas?producto=${product.id}`)
+  await expect(page.getByRole('dialog')).toContainText('necesita su carga inicial')
+  const authorizer = await request.newContext({ baseURL: WEB_URL, storageState: AUTHORIZER_STATE })
+  await adjust(page.request, 'carga_inicial', [{ productId: product.id, countedQuantity: '0' }], { authorizer })
+  await authorizer.dispose()
   await open(page, '/inventario')
   await search(page).fill(code)
   await page.getByRole('button', { name: /^Acciones para / }).click()
@@ -135,7 +141,7 @@ test('una entrada aumenta la existencia, deja un movimiento y actualiza el panel
   expect(catalog.stock.find((entry) => entry.productId === product.id)).toMatchObject({ quantity: '30' })
   await open(page, `/movimientos?producto=${product.id}`)
   const rows = page.locator('tbody tr')
-  await expect(rows).toHaveCount(2)
+  await expect(rows).toHaveCount(3)
   await expect(rows.nth(0)).toContainText(/\+6\s+und/)
   await expect(rows.nth(0)).toContainText(/30\s+und/)
   await expect(rows.nth(1)).toContainText(/\+24\s+und/)

@@ -28,4 +28,9 @@ public sealed record StockMovementResponse(
     string UserName,
     long? GoodsReceiptId,
     string? SupplierName,
-    string? DocumentReference);
+    string? DocumentReference,
+    long? StockAdjustmentId,
+    string? Reason,
+    string? RequestedBy,
+    long? CorrectsMovementId,
+    long? CorrectedByMovementId);

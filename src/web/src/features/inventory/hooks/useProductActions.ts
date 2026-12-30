@@ -18,7 +18,9 @@ export function useProductActions(product: InventoryItem) {
     void navigate(path)
   }
   return {
-    receive: can('inventory.receive') ? go(`/entradas?producto=${product.id}`) : null,
+    /** «Sin dato»: antes de recibir mercadería necesita su carga inicial. */
+    load: product.stock === null && product.isActive && can('inventory.adjust') ? go('/ajustes?nuevo=carga_inicial') : null,
+    receive: product.stock !== null && can('inventory.receive') ? go(`/entradas?producto=${product.id}`) : null,
     movements: go(`/movimientos?producto=${product.id}`),
     edit: can('catalog.manage') ? go(`/catalogo?editar=${product.id}`) : null,
     suggestion: suggestion

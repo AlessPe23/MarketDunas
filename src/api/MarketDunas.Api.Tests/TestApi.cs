@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using MarketDunas.Api.Infrastructure.Persistence;
 using MarketDunas.Api.Infrastructure.Security;
+using MarketDunas.Api.Modules.Access;
 using MarketDunas.Api.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -89,6 +90,12 @@ public sealed class TestApi : WebApplicationFactory<Program>, IAsyncLifetime
             .Content.ReadFromJsonAsync<JsonNode>();
         return (await CreateSignedInClientAsync(name), name, (int)user!["id"]!, roleId);
     }
+
+    private HttpClient? _authorizer;
+
+    /// <summary>Cuenta distinta de la administración, para autorizar lo que esta solicita.</summary>
+    public async Task<HttpClient> AuthorizerAsync() =>
+        _authorizer ??= (await CreateUserAsync(AccessPermissions.AuthorizeInventory)).Client;
 
     public override async ValueTask DisposeAsync()
     {

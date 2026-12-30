@@ -21,14 +21,25 @@ public sealed class StockMovementConfiguration : IEntityTypeConfiguration<StockM
     {
         builder.ToTable("StockMovement", table =>
         {
-            table.HasCheckConstraint("CK_StockMovement_Source", "[Type] = 'recepcion' AND [GoodsReceiptLineId] IS NOT NULL AND [Quantity] > 0");
+            table.HasCheckConstraint("CK_StockMovement_Source", """
+                ([Type] = 'recepcion' AND [GoodsReceiptLineId] IS NOT NULL AND [StockAdjustmentLineId] IS NULL AND [CorrectsMovementId] IS NULL AND [Quantity] > 0)
+                OR ([Type] = 'carga_inicial' AND [GoodsReceiptLineId] IS NULL AND [StockAdjustmentLineId] IS NOT NULL AND [CorrectsMovementId] IS NULL AND [Quantity] >= 0 AND [BalanceAfter] = [Quantity])
+                OR ([Type] = 'ajuste' AND [GoodsReceiptLineId] IS NULL AND [StockAdjustmentLineId] IS NOT NULL AND [Quantity] <> 0)
+                """);
             table.HasCheckConstraint("CK_StockMovement_Balance", "[BalanceAfter] >= 0");
+            // Con disparadores, EF Core no puede usar OUTPUT al guardar: hay que declararlos.
+            table.HasTrigger("TR_StockMovement_Immutable");
+            table.HasTrigger("TR_StockMovement_Origin");
         });
         builder.Property(movement => movement.Type).HasMaxLength(20).IsUnicode(false);
         builder.Property(movement => movement.Quantity).HasPrecision(18, 3);
         builder.Property(movement => movement.BalanceAfter).HasPrecision(18, 3);
         builder.HasIndex(movement => movement.GoodsReceiptLineId).IsUnique().HasDatabaseName("UX_StockMovement_ReceiptLine").HasFilter("[GoodsReceiptLineId] IS NOT NULL");
         builder.HasIndex(movement => new { movement.ProductId, movement.Id }).HasDatabaseName("IX_StockMovement_Product");
+        builder.HasAlternateKey(movement => new { movement.Id, movement.ProductId }).HasName("UQ_StockMovement_Id_Product");
+        builder.HasIndex(movement => movement.StockAdjustmentLineId).IsUnique().HasDatabaseName("UX_StockMovement_AdjustmentLine").HasFilter("[StockAdjustmentLineId] IS NOT NULL");
+        builder.HasIndex(movement => movement.ProductId).IsUnique().HasDatabaseName("UX_StockMovement_InitialLoad").HasFilter("[Type] = 'carga_inicial'");
+        builder.HasIndex(movement => movement.CorrectsMovementId).IsUnique().HasDatabaseName("UX_StockMovement_Corrects").HasFilter("[CorrectsMovementId] IS NOT NULL");
 
         builder.HasOne(movement => movement.Product).WithMany().HasForeignKey(movement => movement.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(movement => movement.User).WithMany().HasForeignKey(movement => movement.UserId).OnDelete(DeleteBehavior.Restrict);
@@ -37,6 +48,14 @@ public sealed class StockMovementConfiguration : IEntityTypeConfiguration<StockM
             .HasForeignKey(movement => new { movement.GoodsReceiptLineId, movement.ProductId })
             .HasPrincipalKey(line => new { line.Id, line.ProductId })
             .HasConstraintName("FK_StockMovement_ReceiptLine").OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(movement => movement.StockAdjustmentLine).WithOne(line => line.Movement)
+            .HasForeignKey<StockMovement>(movement => new { movement.StockAdjustmentLineId, movement.ProductId })
+            .HasPrincipalKey<StockAdjustmentLine>(line => new { line.Id, line.ProductId })
+            .HasConstraintName("FK_StockMovement_AdjustmentLine").OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(movement => movement.CorrectsMovement).WithMany()
+            .HasForeignKey(movement => new { movement.CorrectsMovementId, movement.ProductId })
+            .HasPrincipalKey(movement => new { movement.Id, movement.ProductId })
+            .HasConstraintName("FK_StockMovement_Corrects").OnDelete(DeleteBehavior.Restrict);
     }
 }
 
