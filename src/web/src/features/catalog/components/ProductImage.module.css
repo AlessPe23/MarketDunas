@@ -1,0 +1,33 @@
+@layer features {
+  .image {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--tint) 9%, var(--color-bg-surface));
+  }
+  .sm {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .lg {
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 0.875rem;
+  }
+  .image svg {
+    width: 84%;
+    height: 84%;
+  }
+  .body {
+    fill: var(--tint);
+  }
+  .cap {
+    fill: color-mix(in srgb, var(--tint) 68%, #1c2521);
+  }
+  .label {
+    fill: color-mix(in srgb, var(--tint) 14%, #ffffff);
+  }
+}

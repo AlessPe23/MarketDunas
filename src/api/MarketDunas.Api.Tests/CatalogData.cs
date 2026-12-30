@@ -7,12 +7,12 @@ internal static class CatalogData
 {
     public static string NewCode() => $"DEMO-{Guid.NewGuid():N}"[..20];
 
-    public static async Task<string> AddUnitAsync(TestApi api)
+    public static async Task<string> AddUnitAsync(TestApi api, bool allowsFractions = false)
     {
         var code = $"u-{Guid.NewGuid():N}"[..12];
         await api.WithDbAsync(async db =>
         {
-            db.Units.Add(new UnitOfMeasure { Code = code, Name = "Unidad Demo", Symbol = "und" });
+            db.Units.Add(new UnitOfMeasure { Code = code, Name = "Unidad Demo", Symbol = "und", AllowsFractions = allowsFractions });
             await db.SaveChangesAsync();
         });
         return code;
@@ -28,5 +28,16 @@ internal static class CatalogData
             await db.SaveChangesAsync();
         });
         return (category.Id, supplier.Id);
+    }
+
+    public static async Task<int> AddProductAsync(TestApi api, bool allowsFractions = false, bool isActive = true)
+    {
+        var product = new Product { Code = NewCode(), Name = "Producto Demo", UnitCode = await AddUnitAsync(api, allowsFractions), IsActive = isActive };
+        await api.WithDbAsync(async db =>
+        {
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+        });
+        return product.Id;
     }
 }

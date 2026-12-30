@@ -1,0 +1,21 @@
+@layer features {
+  .stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .stack > button {
+    justify-self: start;
+  }
+  .status {
+    color: var(--color-text-secondary);
+  }
+  .chosen > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    border-top: var(--border-width) solid var(--color-border-subtle);
+    overflow-wrap: anywhere;
+  }
+}

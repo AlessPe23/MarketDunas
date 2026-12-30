@@ -5,7 +5,7 @@ import { QUANTITY_SCALE, classifyStock } from './stock'
 import { STOCK_STATE_ORDER } from './types'
 import type { SortDirection, SortKey, StockState } from './types'
 
-/** Escala de los precios (DECIMAL(18,2), propuesta no aprobada). */
+/** Escala de los precios (DECIMAL(18,2)). */
 const PRICE_SCALE = 2
 
 export interface InventoryFilters {
@@ -23,11 +23,11 @@ export function hasActiveFilters(filters: InventoryFilters): boolean {
   return normalizeText(filters.query) !== '' || filters.states.size > 0 || filters.supplier !== '' || filters.categoryId !== null
 }
 
-/** Búsqueda por nombre, código o proveedor: recorta y colapsa espacios; una consulta solo con espacios equivale a vacía. */
+/** Búsqueda por nombre, código, marca o proveedor: recorta y colapsa espacios; una consulta solo con espacios equivale a vacía. */
 export function matchesSearch(item: InventoryItem, query: string): boolean {
   const normalized = normalizeText(query)
   if (!normalized) return true
-  return [item.name, item.code, item.supplier?.name].some((field) => normalizeText(field).includes(normalized))
+  return [item.name, item.code, item.brand, item.supplier?.name].some((field) => normalizeText(field).includes(normalized))
 }
 
 /** Aplica búsqueda + proveedor + categoría (base de los conteos del indicador de estados). */
@@ -40,25 +40,16 @@ export function filterBase(items: readonly InventoryItem[], filters: InventoryFi
   )
 }
 
-/** Aplica además el filtro por estado. Un stock negativo (sin estado) nunca coincide con un estado. */
+/** Aplica además el filtro por estado. */
 export function filterItems(items: readonly InventoryItem[], filters: InventoryFilters): InventoryItem[] {
-  return filterBase(items, filters).filter((item) => {
-    if (filters.states.size === 0) return true
-    const state = classifyStock(item)
-    return state !== null && filters.states.has(state)
-  })
+  return filterBase(items, filters).filter((item) => filters.states.size === 0 || filters.states.has(classifyStock(item)))
 }
 
-export type StateCounts = Record<StockState, number> & { inconsistent: number }
+export type StateCounts = Record<StockState, number>
 
-/** Conteos de los cuatro estados; los datos inconsistentes se cuentan aparte y NO forman parte de los cuatro. */
 export function countByState(items: readonly InventoryItem[]): StateCounts {
-  const counts: StateCounts = { 'in-stock': 0, low: 0, out: 0, unknown: 0, inconsistent: 0 }
-  for (const item of items) {
-    const state = classifyStock(item)
-    if (state === null) counts.inconsistent += 1
-    else counts[state] += 1
-  }
+  const counts: StateCounts = { 'in-stock': 0, out: 0, unknown: 0 }
+  for (const item of items) counts[classifyStock(item)] += 1
   return counts
 }
 
@@ -80,10 +71,7 @@ export function countByCategory(items: readonly InventoryItem[]): CategoryCount[
   return [...groups.values()].sort((a, b) => (a.categoryId === null ? 1 : b.categoryId === null ? -1 : a.name.localeCompare(b.name, 'es')))
 }
 
-const stateRank = (item: InventoryItem): number => {
-  const state = classifyStock(item)
-  return state === null ? STOCK_STATE_ORDER.length : STOCK_STATE_ORDER.indexOf(state)
-}
+const stateRank = (item: InventoryItem): number => STOCK_STATE_ORDER.indexOf(classifyStock(item))
 
 function compareDates(a: string | null, b: string | null): number {
   if (a === b) return 0

@@ -1,0 +1,59 @@
+@layer features {
+  .page {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: var(--space-6) var(--space-4);
+    background: var(--color-nav-bg);
+  }
+  .panel {
+    display: grid;
+    gap: var(--space-8);
+    width: min(26rem, 100%);
+    padding: var(--space-8);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-surface);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .brandName {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-bold);
+    color: var(--color-text-brand);
+  }
+  .brandSub,
+  .lead {
+    color: var(--color-text-secondary);
+  }
+  .brandSub {
+    font-size: var(--text-sm);
+  }
+  .form {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .form h1 {
+    font-size: var(--text-xl);
+    line-height: var(--leading-xl);
+  }
+  .lead {
+    margin-top: var(--space-1);
+  }
+  .inline {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+  }
+  @media (max-width: 29.9375rem) {
+    .panel {
+      padding: var(--space-6) var(--space-5);
+    }
+  }
+}

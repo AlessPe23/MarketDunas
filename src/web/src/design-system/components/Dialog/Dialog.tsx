@@ -15,6 +15,8 @@ export interface DialogProps {
   description?: string
   /** `modal`: centrado. `sheet`: hoja lateral derecha (detalle en pantallas estrechas). `drawer`: cajón izquierdo (navegación). */
   variant?: 'modal' | 'sheet' | 'drawer'
+  /** Diálogo centrado ancho (formularios de dos columnas). */
+  wide?: boolean
   /** Oculta el título visualmente cuando el contenido ya lo muestra. */
   hideTitle?: boolean
   footer?: ReactNode
@@ -25,7 +27,7 @@ export interface DialogProps {
 }
 
 /** Diálogo modal sobre Radix Dialog: trampa de foco, Escape, devolución de foco y bloqueo del fondo. */
-export function Dialog({ open, onOpenChange, title, description, variant = 'modal', hideTitle, footer, returnFocus, children, className }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, description, variant = 'modal', wide, hideTitle, footer, returnFocus, children, className }: DialogProps) {
   // El diálogo se abre con estado (sin Dialog.Trigger): se recuerda el elemento enfocado al abrir para devolverle el foco.
   const openerRef = useRef<HTMLElement | null>(null)
   const [bodyRef, bodyScrolls] = useScrollable<HTMLDivElement>()
@@ -34,7 +36,7 @@ export function Dialog({ open, onOpenChange, title, description, variant = 'moda
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.overlay} />
         <RadixDialog.Content
-          className={cx(styles.content, styles[variant], className)}
+          className={cx(styles.content, styles[variant], wide && styles.wide, className)}
           onOpenAutoFocus={() => {
             openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
           }}

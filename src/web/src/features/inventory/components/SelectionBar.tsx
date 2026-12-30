@@ -1,5 +1,4 @@
 import { Button } from '@/design-system'
-import { useToast } from '@/design-system'
 import { pluralize } from '@/shared/lib/plural'
 import styles from './SelectionBar.module.css'
 
@@ -12,21 +11,17 @@ interface SelectionBarProps {
   onSelectAllResults: () => void
   onClearOutside: () => void
   onClear: () => void
+  onExport: () => void
+  /** `null` si la cuenta no puede editar el catálogo. */
+  onDeactivate: (() => void) | null
 }
 
 /**
  * Barra de selección. Las acciones masivas operan sobre TODA la selección, incluidos productos que el filtro
- * actual no muestra; la barra lo indica de forma explícita. Las acciones son demostrativas (provisionales).
+ * actual no muestra; la barra lo indica de forma explícita.
  */
-export function SelectionBar({ count, outsideFilter, totalResults, allResultsSelected, onSelectAllResults, onClearOutside, onClear }: SelectionBarProps) {
-  const { notify } = useToast()
+export function SelectionBar({ count, outsideFilter, totalResults, allResultsSelected, onSelectAllResults, onClearOutside, onClear, onExport, onDeactivate }: SelectionBarProps) {
   const nf = new Intl.NumberFormat('es-PE')
-  const announce = (what: string) => {
-    notify({
-      title: `Demostración: ${what} · ${pluralize(count, 'seleccionado', 'seleccionados')}${outsideFilter > 0 ? ` (incluye ${nf.format(outsideFilter)} fuera del filtro)` : ''}`,
-      description: 'Acción provisional: no modifica datos.',
-    })
-  }
   if (count === 0) return null
   return (
     <section className={styles.bar} aria-label="Acciones sobre la selección">
@@ -47,20 +42,10 @@ export function SelectionBar({ count, outsideFilter, totalResults, allResultsSel
         ) : null}
       </div>
       <div className={styles.actions}>
-        <Button
-          onClick={() => {
-            announce('exportar selección')
-          }}
-        >
+        <Button onClick={onExport}>
           Exportar selección ({nf.format(count)})
         </Button>
-        <Button
-          onClick={() => {
-            announce('desactivar productos')
-          }}
-        >
-          Desactivar productos ({nf.format(count)})
-        </Button>
+        {onDeactivate ? <Button onClick={onDeactivate}>Desactivar productos ({nf.format(count)})</Button> : null}
         <Button variant="ghost" onClick={onClear}>
           Quitar selección
         </Button>

@@ -1,12 +1,10 @@
 import { isDecimalString } from '@/shared/lib/decimal'
+import { validateCatalog } from '../domain/validation'
 import type { Category, InventoryCatalog, Product, StockRecord, Supplier, UnitOfMeasure } from '../domain/model'
 
 /**
- * Frontera de datos: convierte una carga sin tipar (JSON de una API o de los datos sintéticos) en el modelo de dominio.
- * Hoy el contrato de red NO existe; esta forma (campos en camelCase y decimales como cadenas) es la propuesta de
- * trabajo. Cuando exista el backend, solo debería cambiar este módulo (renombrar campos, adaptar identificadores).
- *
- * Solo comprueba la ESTRUCTURA y los tipos. La coherencia entre entidades se revisa en `validateCatalog`.
+ * Frontera de datos de `GET /inventory/catalog`: convierte el JSON sin tipar en el modelo de dominio. Solo comprueba la
+ * estructura y los tipos; la coherencia entre entidades se revisa en `validateCatalog`.
  */
 
 export interface DtoIssue {
@@ -103,24 +101,34 @@ export function parseInventoryCatalog(input: unknown): ParseResult {
     allowsFractions: read.boolean(item, 'allowsFractions', path),
   }))
   const categories = read.list<Category>(input, 'categories', (item, path) => ({ id: read.integer(item, 'id', path), name: read.string(item, 'name', path) }))
-  const suppliers = read.list<Supplier>(input, 'suppliers', (item, path) => ({ id: read.integer(item, 'id', path), name: read.string(item, 'name', path) }))
+  const suppliers = read.list<Supplier>(input, 'suppliers', (item, path) => ({ id: read.integer(item, 'id', path), name: read.string(item, 'name', path), leadTimeDays: read.nullableInteger(item, 'leadTimeDays', path), isActive: read.boolean(item, 'isActive', path) }))
   const products = read.list<Product>(input, 'products', (item, path) => ({
     id: read.integer(item, 'id', path),
     code: read.string(item, 'code', path),
     name: read.string(item, 'name', path),
     brand: read.nullableString(item, 'brand', path),
+    presentation: read.nullableString(item, 'presentation', path),
     categoryId: read.nullableInteger(item, 'categoryId', path),
     unitCode: read.string(item, 'unitCode', path),
     supplierId: read.nullableInteger(item, 'supplierId', path),
     purchasePrice: read.nullableDecimal(item, 'purchasePrice', path),
     salePrice: read.nullableDecimal(item, 'salePrice', path),
+    isActive: read.boolean(item, 'isActive', path),
+    version: read.string(item, 'version', path),
   }))
   const stock = read.list<StockRecord>(input, 'stock', (item, path) => ({
     productId: read.integer(item, 'productId', path),
-    quantity: read.nullableDecimal(item, 'quantity', path),
-    referenceLevel: read.decimal(item, 'referenceLevel', path),
+    quantity: read.decimal(item, 'quantity', path),
     updatedAt: read.string(item, 'updatedAt', path),
   }))
 
   return read.issues.length > 0 ? { ok: false, issues: read.issues } : { ok: true, catalog: { units, categories, suppliers, products, stock } }
+}
+
+/** Lee y comprueba el catálogo. Lanza un error si los datos no son utilizables: es mejor que mostrar cifras incorrectas. */
+export function readCatalog(input: unknown): InventoryCatalog {
+  const parsed = parseInventoryCatalog(input)
+  const problems = parsed.ok ? validateCatalog(parsed.catalog).filter((issue) => issue.severity === 'error').map((issue) => `${issue.message} (${issue.entity} ${issue.id})`) : parsed.issues.map((issue) => `${issue.path}: ${issue.message}`)
+  if (!parsed.ok || problems.length > 0) throw new Error(`El catálogo recibido tiene datos incoherentes. ${problems[0] ?? ''}`)
+  return parsed.catalog
 }

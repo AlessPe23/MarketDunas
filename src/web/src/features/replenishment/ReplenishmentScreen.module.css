@@ -1,0 +1,45 @@
+@layer features {
+  .product {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .product > span:last-child {
+    display: grid;
+  }
+  .product strong,
+  .cards strong {
+    font-weight: var(--weight-semibold);
+  }
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 1.5rem;
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  .cards > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-top: var(--border-width) solid var(--color-border-subtle);
+  }
+  .cardFoot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+}

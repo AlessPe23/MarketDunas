@@ -1,0 +1,20 @@
+@layer features {
+  .trigger {
+    flex: none;
+    max-width: 14rem;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .form {
+    display: grid;
+    gap: var(--space-4);
+  }
+  @media (max-width: 29.9375rem) {
+    .trigger {
+      max-width: 9rem;
+    }
+  }
+}

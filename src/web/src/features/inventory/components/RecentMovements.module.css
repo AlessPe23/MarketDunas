@@ -1,0 +1,36 @@
+@layer features {
+  .section {
+    display: grid;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: var(--border-width) solid var(--color-border-subtle);
+  }
+  .section h3 {
+    font-size: var(--text-md);
+  }
+  .list > li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+  .list > li + li {
+    border-top: var(--border-width) solid var(--color-border-subtle);
+  }
+  .muted {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    width: fit-content;
+    min-height: 1.5rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+}

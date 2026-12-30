@@ -12,7 +12,7 @@
     width: 1rem;
     height: 1rem;
     margin: 0;
-    accent-color: var(--oasis-600);
+    accent-color: var(--color-action-bg);
     cursor: pointer;
   }
   .text {

@@ -16,11 +16,7 @@ public sealed class PersistenceTests(TestApi api)
     }
 
     [Fact]
-    public async Task No_hay_cuentas_ni_roles_predeterminados()
-    {
-        Assert.False(await api.WithDbAsync(db => db.Users.AnyAsync(user => !user.UserName.StartsWith("test-"))));
-        Assert.False(await api.WithDbAsync(db => db.Roles.AnyAsync(role => !role.Name.StartsWith("test-"))));
-    }
+    public void Las_migraciones_no_crean_cuentas_ni_roles() => Assert.Equal(0, api.AccountsAfterMigration);
 
     [Fact]
     public async Task El_nombre_de_usuario_es_unico_y_un_rol_asignado_no_se_borra()
@@ -48,19 +44,6 @@ public sealed class PersistenceTests(TestApi api)
         var unit = await CatalogData.AddUnitAsync(api);
         await AssertSqlErrorAsync(547, () => SaveProductAsync(new Product { Code = CatalogData.NewCode(), Name = "Demo", UnitCode = unit, SalePrice = -0.01m }));
         await AssertSqlErrorAsync(547, () => SaveProductAsync(new Product { Code = CatalogData.NewCode(), Name = "Demo", UnitCode = "no-existe" }));
-    }
-
-    [Fact]
-    public async Task Los_datos_de_demostracion_se_pueden_cargar_dos_veces_sin_duplicar()
-    {
-        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo-reference-data.sql"), TestContext.Current.CancellationToken);
-        for (var run = 0; run < 2; run++)
-        {
-            await api.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(script));
-        }
-
-        Assert.Equal(2, await api.WithDbAsync(db => db.Units.CountAsync(unit => unit.Code == "und" || unit.Code == "kg")));
-        Assert.Equal(2, await api.WithDbAsync(db => db.Suppliers.CountAsync(supplier => supplier.Name == "Proveedor Demo Uno" || supplier.Name == "Proveedor Demo Dos")));
     }
 
     private Task SaveProductAsync(Product product) => api.WithDbAsync(async db =>

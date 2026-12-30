@@ -5,7 +5,7 @@
 export const BREAKPOINTS = {
   /** Debajo: acciones de fila solo en el panel de detalle; navegación en cajón. */
   compact: 768,
-  /** Desde aquí la barra lateral se expande (232 px); debajo se contrae (56 px). */
+  /** Desde aquí la barra lateral se expande (248 px); debajo se contrae (72 px). */
   sidebarExpanded: 1100,
   /** Desde aquí el panel de detalle se acopla a la tabla; debajo es una hoja modal. */
   detailDocked: 1440,

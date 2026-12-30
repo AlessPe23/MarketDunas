@@ -12,6 +12,7 @@ public static class CatalogLimits
     public const int ProductCode = 30;
     public const int ProductName = 150;
     public const int Brand = 100;
+    public const int Presentation = 60;
     public const int CategoryName = 100;
     public const int SupplierName = 150;
     public const int UnitCode = 20;
@@ -35,6 +36,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(product => product.Code).HasMaxLength(CatalogLimits.ProductCode).UseCollation("Modern_Spanish_CI_AS");
         builder.Property(product => product.Name).HasMaxLength(CatalogLimits.ProductName);
         builder.Property(product => product.Brand).HasMaxLength(CatalogLimits.Brand);
+        builder.Property(product => product.Presentation).HasMaxLength(CatalogLimits.Presentation);
         builder.Property(product => product.PurchasePrice).HasPrecision(18, 2);
         builder.Property(product => product.SalePrice).HasPrecision(18, 2);
         builder.Property(product => product.Version).IsRowVersion();
@@ -48,11 +50,13 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
 public sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 {
+    public const string UniqueNameIndex = "UQ_Category_Name";
+
     public void Configure(EntityTypeBuilder<Category> builder)
     {
         builder.ToTable("Category");
         builder.Property(category => category.Name).HasMaxLength(CatalogLimits.CategoryName);
-        builder.HasIndex(category => category.Name).IsUnique().HasDatabaseName("UQ_Category_Name");
+        builder.HasIndex(category => category.Name).IsUnique().HasDatabaseName(UniqueNameIndex);
     }
 }
 

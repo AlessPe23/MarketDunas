@@ -1,17 +1,28 @@
 import { useRef } from 'react'
 import type { MouseEvent } from 'react'
-import { Checkbox, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, IconButton, useToast } from '@/design-system'
-import { AlertTriangle, ChevronDown, ChevronUp, ChevronsUpDown, MoreVertical } from '@/design-system/icons'
+import { Checkbox, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, IconButton, Select } from '@/design-system'
+import { ChevronDown, ChevronUp, ChevronsUpDown, MoreVertical } from '@/design-system/icons'
 import { cx } from '@/shared/lib/cx'
 import { formatMoney, formatQuantity, NBSP } from '@/shared/lib/decimal'
-import { formatWallDate, isFutureWallDate } from '@/shared/lib/dates'
+import { formatDate } from '@/shared/lib/dates'
 import { collapseSpaces } from '@/shared/lib/text'
+import { ProductImage } from '@/features/catalog/components/ProductImage'
 import { classifyStock } from '../domain/stock'
 import type { InventoryItem } from '../domain/model'
 import type { SortKey } from '../domain/types'
 import type { InventoryView } from '../hooks/useInventoryView'
-import { InconsistentStockNote, StockStateBadge } from './StockStateBadge'
+import { useProductActions } from '../hooks/useProductActions'
+import { StockStateBadge } from './StockStateBadge'
 import styles from './ProductsTable.module.css'
+
+/** En pantallas estrechas no hay cabeceras de columna para ordenar: se usa este selector. */
+const SORT_OPTIONS: readonly { key: SortKey; label: string }[] = [
+  { key: 'name', label: 'Nombre' },
+  { key: 'stock', label: 'Menor existencia' },
+  { key: 'state', label: 'Estado' },
+  { key: 'price', label: 'Menor precio' },
+  { key: 'updatedAt', label: 'Movimiento más reciente' },
+]
 
 interface ProductsTableProps {
   rows: readonly InventoryItem[]
@@ -56,16 +67,6 @@ function Money({ product }: { product: InventoryItem }) {
   return <span className={styles.nowrap}>{formatMoney(product.salePrice)}</span>
 }
 
-function FutureDateFlag({ value }: { value: string | null }) {
-  if (value === null || !isFutureWallDate(value)) return null
-  return (
-    <span className={styles.future}>
-      <AlertTriangle size={12} aria-hidden="true" />
-      Fecha futura · Revisar
-    </span>
-  )
-}
-
 function SortHeader({ label, sortKey, view, align }: { label: string; sortKey: SortKey; view: InventoryView; align?: 'end' }) {
   const active = view.sort.key === sortKey
   const Icon = !active ? ChevronsUpDown : view.sort.direction === 'asc' ? ChevronUp : ChevronDown
@@ -86,11 +87,8 @@ function SortHeader({ label, sortKey, view, align }: { label: string; sortKey: S
 }
 
 function RowActions({ product, onOpen }: { product: InventoryItem; onOpen: ProductsTableProps['onOpen'] }) {
-  const { notify } = useToast()
+  const actions = useProductActions(product)
   const skipFocusRestore = useRef(false)
-  const demo = (what: string) => {
-    notify({ title: `Demostración: ${what} · ${product.code}`, description: 'Acción provisional: no modifica datos.' })
-  }
   return (
     <DropdownMenu
       label={`Acciones para ${product.code}`}
@@ -114,29 +112,18 @@ function RowActions({ product, onOpen }: { product: InventoryItem; onOpen: Produ
       >
         Ver detalle
       </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => {
-          demo('editar producto')
-        }}
-      >
-        Editar producto
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => {
-          demo('añadir a pedido')
-        }}
-      >
-        Añadir a pedido
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        tone="danger"
-        onSelect={() => {
-          demo('desactivar producto')
-        }}
-      >
-        Desactivar producto
-      </DropdownMenuItem>
+      {actions.receive ? <DropdownMenuItem onSelect={actions.receive}>Registrar entrada</DropdownMenuItem> : null}
+      <DropdownMenuItem onSelect={actions.movements}>Ver movimientos</DropdownMenuItem>
+      {actions.edit ? <DropdownMenuItem onSelect={actions.edit}>Editar producto</DropdownMenuItem> : null}
+      {actions.suggestion ? <DropdownMenuItem onSelect={actions.suggestion.run}>{actions.suggestion.label}</DropdownMenuItem> : null}
+      {actions.deactivate ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem tone="danger" onSelect={actions.deactivate}>
+            Desactivar producto
+          </DropdownMenuItem>
+        </>
+      ) : null}
     </DropdownMenu>
   )
 }
@@ -166,6 +153,7 @@ function ProductRow({ product, view, compact, active, onOpen }: { product: Inven
       </td>
       <td>
         <div className={styles.productCell}>
+          <ProductImage product={product} />
           <div className={styles.productText}>
             {compact ? (
               <button
@@ -193,47 +181,58 @@ function ProductRow({ product, view, compact, active, onOpen }: { product: Inven
                 {product.supplier.name}
               </div>
             ) : null}
-            <div className={styles.futureNarrow}>
-              <FutureDateFlag value={product.updatedAt} />
-            </div>
+            {compact ? (
+              <div className={styles.compactFacts}>
+                <strong className="num">
+                  <Quantity product={product} />
+                </strong>
+                <StockStateBadge state={state} />
+                <span className={cx(styles.compactPrice, 'num')}>
+                  <Money product={product} />
+                </span>
+              </div>
+            ) : null}
           </div>
           {compact ? null : <RowActions product={product} onOpen={onOpen} />}
         </div>
       </td>
-      <td className={styles.colSupplier}>
-        {product.supplier ? (
-          <span className={styles.supplier} title={product.supplier.name}>
-            {product.supplier.name}
-          </span>
-        ) : (
-          <>
-            <span aria-hidden="true" className={styles.muted}>
-              —
-            </span>
-            <span className="sr-only">Sin proveedor</span>
-          </>
-        )}
-      </td>
-      <td className={cx(styles.end, 'num')}>
-        <Quantity product={product} />
-      </td>
-      <td>{state === null ? <InconsistentStockNote /> : <StockStateBadge state={state} />}</td>
-      <td className={cx(styles.end, 'num')}>
-        <Money product={product} />
-      </td>
-      <td className={cx(styles.colUpdated, 'num')}>
-        {product.updatedAt === null ? (
-          <>
-            <span aria-hidden="true" className={styles.muted}>
-              —
-            </span>
-            <span className="sr-only">Sin fecha</span>
-          </>
-        ) : (
-          formatWallDate(product.updatedAt)
-        )}
-        <FutureDateFlag value={product.updatedAt} />
-      </td>
+      {compact ? null : (
+        <>
+          <td className={styles.colSupplier}>
+            {product.supplier ? (
+              <span className={styles.supplier} title={product.supplier.name}>
+                {product.supplier.name}
+              </span>
+            ) : (
+              <>
+                <span aria-hidden="true" className={styles.muted}>
+                  —
+                </span>
+                <span className="sr-only">Sin proveedor</span>
+              </>
+            )}
+          </td>
+          <td className={cx(styles.end, 'num')}>
+            <Quantity product={product} />
+          </td>
+          <td><StockStateBadge state={state} /></td>
+          <td className={cx(styles.end, 'num')}>
+            <Money product={product} />
+          </td>
+          <td className={cx(styles.colUpdated, 'num')}>
+            {product.updatedAt === null ? (
+              <>
+                <span aria-hidden="true" className={styles.muted}>
+                  —
+                </span>
+                <span className="sr-only">Sin movimientos</span>
+              </>
+            ) : (
+              formatDate(product.updatedAt)
+            )}
+          </td>
+        </>
+      )}
     </tr>
   )
 }
@@ -242,8 +241,25 @@ function ProductRow({ product, view, compact, active, onOpen }: { product: Inven
 export function ProductsTable({ rows, view, compact, activeId, onOpen }: ProductsTableProps) {
   return (
     <div className={styles.scroller}>
-      <table className={styles.table}>
-        <caption className="sr-only">Productos e inventario (datos de demostración)</caption>
+      {compact ? (
+        <Select
+          className={styles.compactSort}
+          label="Ordenar por"
+          value={view.sort.key}
+          onChange={(event) => {
+            const option = SORT_OPTIONS.find((entry) => entry.key === event.target.value)
+            if (option) view.actions.toggleSort(option.key)
+          }}
+        >
+          {SORT_OPTIONS.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+      ) : null}
+      <table className={cx(styles.table, compact && styles.compactTable)}>
+        <caption className="sr-only">Inventario</caption>
         <thead>
           <tr>
             <th scope="col" className={styles.selectCell}>
@@ -255,24 +271,28 @@ export function ProductsTable({ rows, view, compact, activeId, onOpen }: Product
               />
             </th>
             <SortHeader label="Producto" sortKey="name" view={view} />
-            <th scope="col" className={styles.colSupplier}>
-              Proveedor
-            </th>
-            <SortHeader label="Stock" sortKey="stock" view={view} align="end" />
-            <SortHeader label="Estado" sortKey="state" view={view} />
-            <SortHeader label="Precio" sortKey="price" view={view} align="end" />
-            <th scope="col" className={styles.colUpdated} aria-sort={view.sort.key === 'updatedAt' ? (view.sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
-              <button
-                type="button"
-                className={styles.sort}
-                onClick={() => {
-                  view.actions.toggleSort('updatedAt')
-                }}
-              >
-                Actualizado
-                {view.sort.key === 'updatedAt' ? view.sort.direction === 'asc' ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" /> : <ChevronsUpDown size={14} aria-hidden="true" />}
-              </button>
-            </th>
+            {compact ? null : (
+              <>
+                <th scope="col" className={styles.colSupplier}>
+                  Proveedor
+                </th>
+                <SortHeader label="Stock" sortKey="stock" view={view} align="end" />
+                <SortHeader label="Estado" sortKey="state" view={view} />
+                <SortHeader label="Precio" sortKey="price" view={view} align="end" />
+                <th scope="col" className={styles.colUpdated} aria-sort={view.sort.key === 'updatedAt' ? (view.sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                  <button
+                    type="button"
+                    className={styles.sort}
+                    onClick={() => {
+                      view.actions.toggleSort('updatedAt')
+                    }}
+                  >
+                    Actualizado
+                    {view.sort.key === 'updatedAt' ? view.sort.direction === 'asc' ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" /> : <ChevronsUpDown size={14} aria-hidden="true" />}
+                  </button>
+                </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>

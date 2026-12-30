@@ -9,12 +9,14 @@
     background: var(--color-bg-surface);
     border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
     animation: enter var(--dur-pop) var(--ease-out);
   }
   .header {
     flex: none;
     display: flex;
-    align-items: flex-start;
+    flex-direction: column-reverse;
+    align-items: stretch;
     justify-content: space-between;
     gap: var(--space-2);
     padding: var(--space-4);
@@ -26,14 +28,13 @@
   .headerButtons {
     display: flex;
     align-items: center;
-    flex: none;
+    justify-content: space-between;
     gap: 2px;
     margin: calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0 0;
   }
   .code {
     margin: 0 0 var(--space-1);
     color: var(--color-text-muted);
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: var(--leading-xs);
     overflow-wrap: anywhere;
@@ -67,6 +68,36 @@
     background: var(--color-bg-surface);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
   }
+  .secondaryActions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+  }
+  .secondaryActions button {
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .stockBox {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: 0.875rem;
+    background: var(--color-bg-selected);
+  }
+  .stockBox p {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+  .stockBox strong {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    line-height: var(--leading-2xl);
+    letter-spacing: -0.02em;
+    color: var(--color-text-brand);
+    overflow-wrap: anywhere;
+  }
   .navigation {
     display: flex;
     align-items: center;
@@ -77,6 +108,9 @@
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     white-space: nowrap;
+  }
+  .sheetStack > span {
+    justify-self: start;
   }
   .sheetStack {
     display: grid;
@@ -101,15 +135,6 @@
   }
   .wide {
     grid-column: 1 / -1;
-  }
-  .future {
-    margin-top: var(--space-1);
-    display: flex;
-    width: fit-content;
-  }
-  .note {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
   }
   @keyframes enter {
     from {

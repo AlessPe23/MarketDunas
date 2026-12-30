@@ -1,42 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, EmptyState, ErrorState, LoadingState, MEDIA, useToast } from '@/design-system'
-import { Plus, RefreshCw } from '@/design-system/icons'
+import { Link, useSearchParams } from 'react-router'
+import { Button, EmptyState, MEDIA, PageHeader, Pager, useToast } from '@/design-system'
+import { ArrowRight } from '@/design-system/icons'
+import { useCatalog } from '@/features/catalog/state/catalogContext'
+import { useSession } from '@/features/session/session'
+import { ApiError } from '@/shared/api/client'
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import { cx } from '@/shared/lib/cx'
 import { pluralize } from '@/shared/lib/plural'
-import { createSyntheticRepository } from './data/repository'
-import type { InventoryRepository } from './data/repository'
-import type { DatasetId } from './data/synthetic/datasets'
-import { DemoNotice } from './components/DemoNotice'
-import type { SimulatedState } from './components/DemoNotice'
 import { DetailPanel } from './components/DetailPanel'
 import { InventoryToolbar } from './components/InventoryToolbar'
-import { Pager } from './components/Pager'
 import { ProductsTable } from './components/ProductsTable'
 import { SelectionBar } from './components/SelectionBar'
 import { StatusStrip } from './components/StatusStrip'
-import { useInventory } from './hooks/useInventory'
-import { useInventoryView } from './hooks/useInventoryView'
-import type { InventoryItem } from './domain/model'
+import { downloadCsv } from './domain/csv'
+import type { InventoryFilters } from './domain/query'
+import { STOCK_STATE_ORDER } from './domain/types'
+import { PAGE_SIZES, useInventoryView } from './hooks/useInventoryView'
 import styles from './InventoryScreen.module.css'
 
-type Content = { kind: 'loading' } | { kind: 'error'; message: string; description: string } | { kind: 'ready'; items: readonly InventoryItem[]; suppliers: readonly string[] }
-
-interface InventoryContentProps {
-  content: Content
-  header: ReactNode
-  onRetry: () => void
-}
-
-function InventoryContent({ content, header, onRetry }: InventoryContentProps) {
-  const items = useMemo(() => (content.kind === 'ready' ? content.items : []), [content])
-  const view = useInventoryView(items)
+/** Existencias de los productos activos. `?estado=out` y `?buscar=<texto>` fijan los filtros iniciales desde otras pantallas. */
+export function InventoryScreen() {
+  const { activeItems: items, setProductActive } = useCatalog()
+  const { can } = useSession()
+  const [params] = useSearchParams()
+  const [initialFilters] = useState<Partial<InventoryFilters>>(() => ({
+    query: params.get('buscar') ?? '',
+    states: new Set(STOCK_STATE_ORDER.filter((state) => state === params.get('estado'))),
+  }))
+  const view = useInventoryView(items, initialFilters)
+  const suppliers = useMemo(() => [...new Set(items.flatMap((item) => (item.supplier ? [item.supplier.name] : [])))].sort((a, b) => a.localeCompare(b, 'es')), [items])
+  const { notify } = useToast()
   const compact = !useMediaQuery(MEDIA.compact)
   const docked = useMediaQuery(MEDIA.detailDocked)
+  const [deactivating, setDeactivating] = useState(false)
   const [detail, setDetail] = useState<number | null>(null)
   const openerRef = useRef<number | null>(null)
-  const figures = content.kind === 'ready'
 
   const active = detail === null ? null : (items.find((item) => item.id === detail) ?? null)
   const activeIndex = active ? view.results.findIndex((item) => item.id === active.id) : -1
@@ -62,29 +62,42 @@ function InventoryContent({ content, header, onRetry }: InventoryContentProps) {
     view.actions.setPage(Math.floor((activeIndex + delta) / view.pageSize) + 1)
   }
 
+  const selectedItems = () => items.filter((item) => view.selection.isSelected(item.id))
+  const exportSelection = () => {
+    const chosen = selectedItems()
+    downloadCsv(chosen, 'inventario-marketdunas.csv')
+    notify({ title: `Archivo CSV generado con ${pluralize(chosen.length, 'producto', 'productos')}`, description: view.selection.outsideFilter > 0 ? `Incluye ${pluralize(view.selection.outsideFilter, 'producto', 'productos')} fuera del filtro.` : undefined })
+  }
+  const deactivateSelection = async () => {
+    setDeactivating(true)
+    const chosen = selectedItems()
+    let done = 0
+    try {
+      // De uno en uno: cada producto valida su propia versión y un fallo no deshace los anteriores.
+      for (const item of chosen) {
+        await setProductActive(item, false)
+        done += 1
+      }
+      view.actions.clearSelection()
+      notify({ title: pluralize(done, 'producto desactivado', 'productos desactivados'), description: 'Puedes volver a activarlos desde Catálogo.' })
+    } catch (cause) {
+      if (!(cause instanceof ApiError)) throw cause
+      notify({ title: `Se ${done === 1 ? 'desactivó' : 'desactivaron'} ${done} de ${pluralize(chosen.length, 'producto', 'productos')}`, description: cause.message })
+    } finally {
+      setDeactivating(false)
+    }
+  }
+
   const hasProducts = items.length > 0
-  const noResults = figures && hasProducts && view.results.length === 0
+  const noResults = hasProducts && view.results.length === 0
 
   let body: ReactNode
-  if (content.kind === 'loading') body = <LoadingState label="Cargando productos" rows={8} />
-  else if (content.kind === 'error')
-    body = (
-      <ErrorState
-        title={content.message}
-        description={content.description}
-        action={
-          <Button variant="primary" icon={<RefreshCw size={14} />} onClick={onRetry}>
-            Reintentar
-          </Button>
-        }
-      />
-    )
-  else if (!hasProducts) body = <EmptyState title="Todavía no hay productos" description="Agregar el primer producto para empezar a controlar existencias." />
+  if (!hasProducts) body = <EmptyState title="Todavía no hay productos" description="Registra o importa productos desde el catálogo para empezar a controlar sus existencias." />
   else if (noResults)
     body = (
       <EmptyState
         title="No hay productos para esta búsqueda"
-        description="Ningún producto cumple la búsqueda o los filtros activos. Revisar la ortografía o quitar filtros."
+        description="Ningún producto cumple la búsqueda o los filtros activos. Revisa la ortografía o quita los filtros."
         action={
           <Button variant="primary" onClick={view.actions.clearFilters}>
             Quitar filtros
@@ -94,36 +107,45 @@ function InventoryContent({ content, header, onRetry }: InventoryContentProps) {
     )
   else body = <ProductsTable rows={view.slice.items} view={view} compact={compact} activeId={active?.id ?? null} onOpen={open} />
 
-  const showDetail = active !== null && figures
+  const showDetail = active !== null
 
   return (
-    <>
-      {header}
-      <StatusStrip counts={view.counts} selected={view.filters.states} figuresAvailable={figures && hasProducts} onToggle={view.actions.toggleState} />
-      <InventoryToolbar
-        query={view.filters.query}
-        supplier={view.filters.supplier}
-        suppliers={content.kind === 'ready' ? content.suppliers : []}
-        categories={view.categories}
-        categoryId={view.filters.categoryId}
-        disabled={!figures || !hasProducts}
-        filtersActive={view.filtersActive}
-        onQueryChange={view.actions.setQuery}
-        onSupplierChange={view.actions.setSupplier}
-        onCategoryChange={view.actions.setCategory}
-        onClear={view.actions.clearFilters}
+    <div className={styles.screen}>
+      <PageHeader
+        title="Inventario"
+        description={
+          <>
+            <span className={styles.total}>{pluralize(items.length, 'producto', 'productos')}</span>
+            <span> con su existencia, estado y precio de venta.</span>
+          </>
+        }
+        actions={
+          <Link to="/catalogo" className={styles.catalogLink}>
+            Ir al catálogo
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        }
       />
+      <StatusStrip counts={view.counts} selected={view.filters.states} figuresAvailable={hasProducts} onToggle={view.actions.toggleState} />
       <div className={cx(styles.layout, showDetail && docked && styles.docked)}>
         <div className={styles.main}>
           <div className={styles.card}>
-            {figures ? (
-              <p className={styles.resultsLine} aria-live="polite">
-                {pluralize(view.results.length, 'resultado', 'resultados')}
-                {view.counts.inconsistent > 0 ? (
-                  <span className={styles.inconsistent}> · {pluralize(view.counts.inconsistent, 'producto con dato inconsistente', 'productos con dato inconsistente')} (fuera de los cuatro estados)</span>
-                ) : null}
-              </p>
-            ) : null}
+            <InventoryToolbar
+              query={view.filters.query}
+              supplier={view.filters.supplier}
+              suppliers={suppliers}
+              categories={view.categories}
+              categoryId={view.filters.categoryId}
+              disabled={!hasProducts}
+              filtersActive={view.filtersActive}
+              onQueryChange={view.actions.setQuery}
+              onSupplierChange={view.actions.setSupplier}
+              onCategoryChange={view.actions.setCategory}
+              onClear={view.actions.clearFilters}
+            />
+            <p className={styles.resultsLine} aria-live="polite">
+              {pluralize(view.results.length, 'resultado', 'resultados')}
+            </p>
             <SelectionBar
               count={view.selection.count}
               outsideFilter={view.selection.outsideFilter}
@@ -132,22 +154,32 @@ function InventoryContent({ content, header, onRetry }: InventoryContentProps) {
               onSelectAllResults={view.actions.selectAllResults}
               onClearOutside={view.actions.clearSelectionOutsideFilter}
               onClear={view.actions.clearSelection}
+              onExport={exportSelection}
+              onDeactivate={
+                can('catalog.manage')
+                  ? () => {
+                      if (!deactivating) void deactivateSelection()
+                    }
+                  : null
+              }
             />
             {body}
+            {hasProducts && !noResults ? (
+              <Pager
+                label="Paginación de productos"
+                pageSizes={PAGE_SIZES}
+                page={view.slice.page}
+                pageCount={view.slice.pageCount}
+                from={view.slice.from}
+                to={view.slice.to}
+                total={view.slice.total}
+                pageSize={view.pageSize}
+                disabled={false}
+                onPageChange={view.actions.setPage}
+                onPageSizeChange={view.actions.setPageSize}
+              />
+            ) : null}
           </div>
-          {figures && hasProducts && !noResults ? (
-            <Pager
-              page={view.slice.page}
-              pageCount={view.slice.pageCount}
-              from={view.slice.from}
-              to={view.slice.to}
-              total={view.slice.total}
-              pageSize={view.pageSize}
-              disabled={false}
-              onPageChange={view.actions.setPage}
-              onPageSizeChange={view.actions.setPageSize}
-            />
-          ) : null}
         </div>
         {showDetail ? (
           <DetailPanel
@@ -167,80 +199,6 @@ function InventoryContent({ content, header, onRetry }: InventoryContentProps) {
           />
         ) : null}
       </div>
-    </>
-  )
-}
-
-/** Pantalla de referencia de inventario (datos sintéticos). Demuestra el sistema de diseño; no implementa la lógica definitiva. */
-export function InventoryScreen() {
-  const { notify } = useToast()
-  const [dataset, setDataset] = useState<DatasetId>('demo')
-  const [simulated, setSimulated] = useState<SimulatedState>('normal')
-  const [attempt, setAttempt] = useState(0)
-  const repository: InventoryRepository = useMemo(() => createSyntheticRepository(dataset), [dataset])
-  const resource = useInventory(repository, attempt)
-  const retryTimer = useRef<number>(0)
-  useEffect(
-    () => () => {
-      window.clearTimeout(retryTimer.current)
-    },
-    [],
-  )
-
-  const content: Content = useMemo(() => {
-    if (simulated === 'loading' || resource.status === 'loading') return { kind: 'loading' }
-    if (simulated === 'error') return { kind: 'error', message: 'No se pudo cargar el inventario', description: 'La conexión falló o el servicio no respondió. Los datos no se perdieron.' }
-    if (resource.status === 'error') return { kind: 'error', message: 'Los datos de inventario no son válidos', description: resource.error.message }
-    const names = [...new Set(resource.load.items.flatMap((item) => (item.supplier ? [item.supplier.name] : [])))].sort((a, b) => a.localeCompare(b, 'es'))
-    return { kind: 'ready', items: resource.load.items, suppliers: names }
-  }, [simulated, resource])
-
-  const header = (
-    <>
-      <div className={styles.pageHeader}>
-        <div>
-          <h1>Productos e inventario</h1>
-          <p className={styles.sub}>{content.kind === 'ready' ? pluralize(content.items.length, 'producto', 'productos') : 'Sin datos disponibles'}</p>
-        </div>
-        <Button
-          variant="primary"
-          icon={<Plus size={16} />}
-          onClick={() => {
-            notify({ title: 'Función provisional: agregar producto', description: 'Aún no está implementada.' })
-          }}
-        >
-          Agregar producto
-        </Button>
-      </div>
-      <DemoNotice
-        dataset={dataset}
-        simulated={simulated}
-        onDatasetChange={(next) => {
-          setDataset(next)
-          setSimulated('normal')
-        }}
-        onSimulatedChange={setSimulated}
-      />
-    </>
-  )
-
-  return (
-    <div className={styles.screen}>
-      <InventoryContent
-        key={dataset}
-        content={content}
-        header={header}
-        onRetry={() => {
-          if (simulated === 'error') {
-            setSimulated('loading')
-            retryTimer.current = window.setTimeout(() => {
-              setSimulated('normal')
-            }, 700)
-          } else {
-            setAttempt((current) => current + 1)
-          }
-        }}
-      />
     </div>
   )
 }

@@ -1,0 +1,42 @@
+@layer components {
+  .bar {
+    display: flex;
+    gap: 2px;
+    height: 0.75rem;
+  }
+  .segment {
+    min-width: 4px;
+    border-radius: 3px;
+  }
+  .success {
+    background: var(--color-success-solid);
+  }
+  .warning {
+    background: var(--color-warning-solid);
+  }
+  .danger {
+    background: var(--color-danger-solid);
+  }
+  .neutral {
+    background: var(--color-neutral-solid);
+  }
+  .meter {
+    position: relative;
+    height: 0.375rem;
+    border-radius: var(--radius-full);
+    background: var(--color-neutral-bg);
+    overflow: hidden;
+  }
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: inherit;
+    background: var(--color-action-bg);
+  }
+  .fillLow {
+    background: var(--color-warning-solid);
+  }
+  .fillOut {
+    background: var(--color-danger-solid);
+  }
+}

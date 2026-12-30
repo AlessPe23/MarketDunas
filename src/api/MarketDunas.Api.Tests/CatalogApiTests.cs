@@ -9,7 +9,7 @@ namespace MarketDunas.Api.Tests;
 public sealed class CatalogApiTests(TestApi api)
 {
     private const string Products = "/api/v1/products";
-    private readonly HttpClient _client = api.CreateClient();
+    private readonly HttpClient _client = api.CreateAdminClient();
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -115,6 +115,8 @@ public sealed class CatalogApiTests(TestApi api)
         Assert.False((bool?)inactive["isActive"]);
         Assert.DoesNotContain(id, await CatalogIdsAsync());
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"{Products}/{id}", Cancel)).StatusCode);
+        var everything = await ReadAsync(await _client.GetAsync("/api/v1/inventory/catalog?includeInactive=true", Cancel));
+        Assert.Contains(everything["products"]!.AsArray(), item => (int)item!["id"]! == id && !(bool)item["isActive"]!);
 
         var active = await ReadAsync(await _client.PostAsJsonAsync($"{Products}/{id}/activate", new { version = (string)inactive["version"]! }, Cancel));
         Assert.True((bool?)active["isActive"]);
@@ -127,10 +129,10 @@ public sealed class CatalogApiTests(TestApi api)
         var catalog = await ReadAsync(await _client.GetAsync("/api/v1/inventory/catalog", Cancel));
 
         Assert.Equal(["units", "categories", "suppliers", "products", "stock"], catalog.AsObject().Select(property => property.Key));
-        Assert.Empty(catalog["stock"]!.AsArray());
+        Assert.DoesNotContain(catalog["stock"]!.AsArray(), stock => (int)stock!["productId"]! == (int)product["id"]!);
         var item = catalog["products"]!.AsArray().Single(candidate => (int)candidate!["id"]! == (int)product["id"]!)!;
         Assert.Equal(
-            ["id", "code", "name", "brand", "categoryId", "unitCode", "supplierId", "purchasePrice", "salePrice"],
+            ["id", "code", "name", "brand", "presentation", "categoryId", "unitCode", "supplierId", "purchasePrice", "salePrice", "isActive", "version"],
             item.AsObject().Select(property => property.Key));
         Assert.Equal(JsonValueKind.String, item["salePrice"]!.GetValueKind());
         Assert.Contains(catalog["units"]!.AsArray(), unit => (string?)unit!["code"] == (string?)product["unitCode"]);

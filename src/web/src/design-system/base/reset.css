@@ -6,7 +6,7 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
-    scroll-padding-top: 5.5rem; /* cabecera de aplicación (3 rem) + cabecera fija de tabla (2.5 rem): no tapan el elemento enfocado */
+    scroll-padding-top: 6.5rem; /* cabecera de aplicación (3.75 rem) + cabecera fija de tabla (2.5 rem): no tapan el elemento enfocado */
   }
   body,
   h1,

@@ -1,5 +1,7 @@
 using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
+using MarketDunas.Api.Modules.Access;
+using MarketDunas.Api.Modules.Inventory;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,10 +9,7 @@ namespace MarketDunas.Api.Modules.Catalog;
 
 public static class CatalogEndpoints
 {
-    private const int DefaultPageSize = 50;
-    private const int MaxPageSize = 200;
-
-    public static IServiceCollection AddCatalogModule(this IServiceCollection services) => services.AddScoped<ProductService>();
+    public static IServiceCollection AddCatalogModule(this IServiceCollection services) => services.AddScoped<ProductService>().AddScoped<ReferenceService>();
 
     public static void MapCatalogEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -18,71 +17,67 @@ public static class CatalogEndpoints
         routes.MapGet("/categories", GetCategoriesAsync);
         routes.MapGet("/suppliers", GetSuppliersAsync);
         routes.MapGet("/units", GetUnitsAsync);
+        routes.MapGet("/products", GetProductsAsync);
+        routes.MapGet("/products/{id:int}", GetProductAsync);
 
-        var products = routes.MapGroup("/products");
-        products.MapGet("/", GetProductsAsync);
-        products.MapGet("/{id:int}", GetProductAsync);
-        products.MapPost("/", async (ProductRequest request, ProductService service, CancellationToken cancellationToken) =>
-        {
-            var result = await service.CreateAsync(request, cancellationToken);
-            return result.Product is { } product
-                ? TypedResults.Created($"/api/v1/products/{product.Id}", ProductResponse.From(product))
-                : (IResult)result.Problem!;
-        });
-        products.MapPut("/{id:int}", async (int id, ProductRequest request, ProductService service, CancellationToken cancellationToken) =>
-            ToOk(await service.UpdateAsync(id, request, cancellationToken)));
-        products.MapPost("/{id:int}/deactivate", async (int id, ProductVersionRequest request, ProductService service, CancellationToken cancellationToken) =>
-            ToOk(await service.SetActiveAsync(id, request, isActive: false, cancellationToken)));
-        products.MapPost("/{id:int}/activate", async (int id, ProductVersionRequest request, ProductService service, CancellationToken cancellationToken) =>
-            ToOk(await service.SetActiveAsync(id, request, isActive: true, cancellationToken)));
+        var manage = routes.MapGroup("").RequireAuthorization(AccessPermissions.ManageCatalog);
+        manage.MapPost("/products", async (ProductRequest request, ProductService service, CancellationToken cancellationToken) =>
+            (await service.CreateAsync(request, cancellationToken)).Map(ProductResponse.From).ToCreated(product => $"/api/v1/products/{product.Id}"));
+        manage.MapPut("/products/{id:int}", async (int id, ProductRequest request, ProductService service, CancellationToken cancellationToken) =>
+            (await service.UpdateAsync(id, request, cancellationToken)).Map(ProductResponse.From).ToOk());
+        manage.MapPost("/products/{id:int}/deactivate", async (int id, ProductVersionRequest request, ProductService service, CancellationToken cancellationToken) =>
+            (await service.SetActiveAsync(id, request, isActive: false, cancellationToken)).Map(ProductResponse.From).ToOk());
+        manage.MapPost("/products/{id:int}/activate", async (int id, ProductVersionRequest request, ProductService service, CancellationToken cancellationToken) =>
+            (await service.SetActiveAsync(id, request, isActive: true, cancellationToken)).Map(ProductResponse.From).ToOk());
+
+        manage.MapPost("/categories", async (CategoryRequest request, ReferenceService service, CancellationToken cancellationToken) =>
+            (await service.SaveCategoryAsync(null, request, cancellationToken)).ToCreated(category => $"/api/v1/categories/{category.Id}"));
+        manage.MapPut("/categories/{id:int}", async (int id, CategoryRequest request, ReferenceService service, CancellationToken cancellationToken) =>
+            (await service.SaveCategoryAsync(id, request, cancellationToken)).ToOk());
+        manage.MapPost("/suppliers", async (SupplierRequest request, ReferenceService service, CancellationToken cancellationToken) =>
+            (await service.SaveSupplierAsync(null, request, cancellationToken)).ToCreated(supplier => $"/api/v1/suppliers/{supplier.Id}"));
+        manage.MapPut("/suppliers/{id:int}", async (int id, SupplierRequest request, ReferenceService service, CancellationToken cancellationToken) =>
+            (await service.SaveSupplierAsync(id, request, cancellationToken)).ToOk());
+        manage.MapPost("/units", async (UnitRequest request, ReferenceService service, CancellationToken cancellationToken) =>
+            (await service.SaveUnitAsync(null, request, cancellationToken)).ToCreated(unit => $"/api/v1/units/{Uri.EscapeDataString(unit.Code)}"));
+        manage.MapPut("/units/{code}", async (string code, UnitRequest request, ReferenceService service, CancellationToken cancellationToken) =>
+            (await service.SaveUnitAsync(code, request, cancellationToken)).ToOk());
     }
 
-    private static IResult ToOk(ProductResult result) =>
-        result.Product is { } product ? TypedResults.Ok(ProductResponse.From(product)) : result.Problem!;
-
     /// <summary>
-    /// Catálogo de productos activos para la pantalla de inventario. <c>stock</c> va vacío porque no hay existencias
-    /// registradas (D11): el frontend muestra «Sin dato», que es distinto de cero.
+    /// Productos y existencias para las pantallas de inventario y catálogo. <c>stock</c> solo incluye productos con
+    /// movimientos: los demás se muestran «Sin dato», que es distinto de cero.
     /// </summary>
-    private static async Task<Ok<InventoryCatalogResponse>> GetInventoryCatalogAsync(MarketDunasDbContext db, CancellationToken cancellationToken)
+    private static async Task<Ok<InventoryCatalogResponse>> GetInventoryCatalogAsync(MarketDunasDbContext db, CancellationToken cancellationToken, bool includeInactive = false)
     {
-        // Los productos se leen primero: una referencia creada mientras tanto aparecerá en las listas posteriores.
-        var products = await db.Products.AsNoTracking().Where(product => product.IsActive)
+        // Las existencias se leen antes que los productos, y estos antes que las listas: así todo lo citado está presente.
+        var stock = await db.StockBalances.AsNoTracking().Where(balance => includeInactive || balance.Product!.IsActive)
+            .OrderBy(balance => balance.ProductId).ToListAsync(cancellationToken);
+        var products = await db.Products.AsNoTracking().Where(product => includeInactive || product.IsActive)
             .OrderBy(product => product.Name).ThenBy(product => product.Id).ToListAsync(cancellationToken);
+        var ids = products.Select(product => product.Id).ToHashSet();
 
         return TypedResults.Ok(new InventoryCatalogResponse(
             await UnitsQuery(db).ToListAsync(cancellationToken),
             await CategoriesQuery(db).ToListAsync(cancellationToken),
-            await db.Suppliers.OrderBy(supplier => supplier.Name).ThenBy(supplier => supplier.Id)
-                .Select(supplier => new CatalogSupplierResponse(supplier.Id, supplier.Name)).ToListAsync(cancellationToken),
-            products.ConvertAll(product => new CatalogProductResponse(
-                product.Id, product.Code, product.Name, product.Brand, product.CategoryId, product.UnitCode, product.SupplierId,
-                Money.Format(product.PurchasePrice), Money.Format(product.SalePrice))),
-            Stock: []));
+            await SuppliersQuery(db).ToListAsync(cancellationToken),
+            products.ConvertAll(ProductResponse.From),
+            [.. stock.Where(balance => ids.Contains(balance.ProductId))
+                .Select(balance => new CatalogStockResponse(balance.ProductId, Quantity.Format(balance.Quantity), balance.UpdatedAt))]));
     }
 
     private static async Task<IResult> GetProductsAsync(
         MarketDunasDbContext db,
         CancellationToken cancellationToken,
         int page = 1,
-        int pageSize = DefaultPageSize,
+        int pageSize = Paging.DefaultPageSize,
         string sort = "name",
         string? search = null,
         int? categoryId = null,
         int? supplierId = null,
         bool? isActive = null)
     {
-        var errors = new Dictionary<string, string>();
-        if (page < 1 || (long)page * pageSize > int.MaxValue)
-        {
-            errors["page"] = "Está fuera de rango.";
-        }
-
-        if (pageSize is < 1 or > MaxPageSize)
-        {
-            errors["pageSize"] = $"Debe estar entre 1 y {MaxPageSize}.";
-        }
-
+        var errors = Paging.Validate(page, pageSize);
         var query = db.Products.AsNoTracking();
         IOrderedQueryable<Product>? ordered = sort switch
         {
@@ -99,7 +94,7 @@ public static class CatalogEndpoints
 
         if (ordered is null || errors.Count > 0)
         {
-            return ApiProblems.Create(StatusCodes.Status400BadRequest, "invalid_query", "Hay parámetros de consulta que corregir.", errors);
+            return errors.ToQueryProblem();
         }
 
         IQueryable<Product> filtered = ordered.ThenBy(product => product.Id);
@@ -127,9 +122,7 @@ public static class CatalogEndpoints
             filtered = filtered.Where(product => product.IsActive == isActive);
         }
 
-        var total = await filtered.CountAsync(cancellationToken);
-        var items = await filtered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
-        return TypedResults.Ok(new PageResponse<ProductResponse>(items.ConvertAll(ProductResponse.From), page, pageSize, total));
+        return await filtered.PageAsync(page, pageSize, async (rows, token) => (await rows.ToListAsync(token)).ConvertAll(ProductResponse.From), cancellationToken);
     }
 
     private static async Task<IResult> GetProductAsync(int id, MarketDunasDbContext db, CancellationToken cancellationToken) =>
@@ -141,9 +134,7 @@ public static class CatalogEndpoints
         TypedResults.Ok(await CategoriesQuery(db).ToListAsync(cancellationToken));
 
     private static async Task<Ok<List<SupplierResponse>>> GetSuppliersAsync(MarketDunasDbContext db, CancellationToken cancellationToken) =>
-        TypedResults.Ok(await db.Suppliers.OrderBy(supplier => supplier.Name).ThenBy(supplier => supplier.Id)
-            .Select(supplier => new SupplierResponse(supplier.Id, supplier.Name, supplier.LeadTimeDays, supplier.IsActive))
-            .ToListAsync(cancellationToken));
+        TypedResults.Ok(await SuppliersQuery(db).ToListAsync(cancellationToken));
 
     private static async Task<Ok<List<UnitResponse>>> GetUnitsAsync(MarketDunasDbContext db, CancellationToken cancellationToken) =>
         TypedResults.Ok(await UnitsQuery(db).ToListAsync(cancellationToken));
@@ -151,6 +142,10 @@ public static class CatalogEndpoints
     private static IQueryable<UnitResponse> UnitsQuery(MarketDunasDbContext db) =>
         db.Units.OrderBy(unit => unit.Name).ThenBy(unit => unit.Code)
             .Select(unit => new UnitResponse(unit.Code, unit.Name, unit.Symbol, unit.AllowsFractions));
+
+    private static IQueryable<SupplierResponse> SuppliersQuery(MarketDunasDbContext db) =>
+        db.Suppliers.OrderBy(supplier => supplier.Name).ThenBy(supplier => supplier.Id)
+            .Select(supplier => new SupplierResponse(supplier.Id, supplier.Name, supplier.LeadTimeDays, supplier.IsActive));
 
     private static IQueryable<CategoryResponse> CategoriesQuery(MarketDunasDbContext db) =>
         db.Categories.OrderBy(category => category.Name).Select(category => new CategoryResponse(category.Id, category.Name));

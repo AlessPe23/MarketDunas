@@ -6,6 +6,8 @@
     <meta name="color-scheme" content="light" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>MarketDunas</title>
+    <!-- Mismo orden que base/layers.css. Va aquí porque la compilación separa los estilos en varios archivos y el primero en cargar fijaría otro orden. -->
+    <style>@layer reset, tokens, base, components, features;</style>
   </head>
   <body>
     <div id="root"></div>

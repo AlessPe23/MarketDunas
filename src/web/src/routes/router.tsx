@@ -1,29 +1,37 @@
 import { Navigate, createBrowserRouter } from 'react-router'
 import { LoadingState } from '@/design-system'
 import { AppLayout } from '@/layouts/AppLayout/AppLayout'
+import { AccessPage } from '@/pages/AccessPage'
+import { CatalogPage } from '@/pages/CatalogPage'
+import { ImportPage } from '@/pages/ImportPage'
 import { InventoryPage } from '@/pages/InventoryPage'
+import { MovementsPage } from '@/pages/MovementsPage'
+import { ReceiptsPage } from '@/pages/ReceiptsPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { ProvisionalPage } from '@/pages/ProvisionalPage'
+import { ReplenishmentPage } from '@/pages/ReplenishmentPage'
+import { IndicatorsPage } from '@/pages/IndicatorsPage'
 import { DESIGN_SYSTEM_PATH } from './navigation'
 
+/** Las pantallas con gráficos se cargan aparte para no incluir Recharts en el paquete inicial de Inventario y Catálogo. */
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <AppLayout />,
     HydrateFallback: () => <LoadingState label="Cargando aplicación" rows={3} />,
     children: [
-      { index: true, element: <Navigate to="/inventario" replace /> },
+      { index: true, lazy: async () => ({ Component: (await import('@/pages/DashboardPage')).DashboardPage }) },
       { path: 'inventario', element: <InventoryPage /> },
-      { path: 'reposicion', element: <ProvisionalPage /> },
-      { path: 'pedidos', element: <ProvisionalPage /> },
-      { path: 'indicadores', element: <ProvisionalPage /> },
-      {
-        path: DESIGN_SYSTEM_PATH.slice(1),
-        lazy: async () => {
-          const { GalleryPage } = await import('@/design-system/gallery/GalleryPage')
-          return { Component: GalleryPage }
-        },
-      },
+      { path: 'entradas', element: <ReceiptsPage /> },
+      { path: 'movimientos', element: <MovementsPage /> },
+      { path: 'catalogo', element: <CatalogPage /> },
+      { path: 'catalogo/importar', element: <ImportPage /> },
+      { path: 'accesos', element: <AccessPage /> },
+      { path: 'sugerencias', lazy: async () => ({ Component: (await import('@/pages/SuggestionsPage')).SuggestionsPage }) },
+      { path: 'evaluacion', lazy: async () => ({ Component: (await import('@/pages/EvaluationPage')).EvaluationPage }) },
+      { path: 'pedidos', element: <Navigate to="/sugerencias" replace /> },
+      { path: 'reposicion', element: <ReplenishmentPage /> },
+      { path: 'indicadores', element: <IndicatorsPage /> },
+      { path: DESIGN_SYSTEM_PATH.slice(1), lazy: async () => ({ Component: (await import('@/design-system/gallery/GalleryPage')).GalleryPage }) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

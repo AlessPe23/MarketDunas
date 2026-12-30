@@ -1,24 +1,52 @@
 @layer features {
+  .groups {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .group {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .groupLabel {
+    padding: 0 var(--space-3) var(--space-1);
+    color: var(--color-nav-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    font-weight: var(--weight-medium);
+  }
+  .divider {
+    height: 1px;
+    margin: 0 var(--space-3) var(--space-3);
+    background: var(--color-nav-border);
+  }
   .list {
     display: grid;
     gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .link {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: var(--control-h);
+    min-height: 2.5rem;
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
-    color: var(--color-text-secondary);
+    color: var(--color-nav-fg);
     text-decoration: none;
     font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  }
+  .iconOnly {
+    justify-content: center;
+    padding: 0;
   }
   .link svg {
     flex: none;
+    opacity: 0.85;
+  }
+  .link:focus-visible {
+    box-shadow: 0 0 0 2px var(--color-nav-bg), 0 0 0 4px var(--color-accent);
   }
   .text {
     min-width: 0;
@@ -27,17 +55,31 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .tag {
+  .count {
     flex: none;
+    min-width: 1.375rem;
+    padding: 1px 0.375rem;
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    color: var(--forest-950);
+    font-size: var(--text-xs);
+    line-height: 1.125rem;
+    font-weight: var(--weight-semibold);
+    text-align: center;
   }
   .link[aria-current='page'] {
-    background: var(--color-bg-selected);
-    color: var(--oasis-800);
-    font-weight: var(--weight-medium);
+    background: var(--color-nav-bg-active);
+    color: var(--color-nav-fg-active);
+    font-weight: var(--weight-semibold);
+  }
+  .link[aria-current='page'] svg {
+    color: var(--color-accent);
+    opacity: 1;
   }
   @media (hover: hover) and (pointer: fine) {
     .link:hover:not([aria-current='page']) {
-      background: var(--color-bg-hover);
+      background: var(--color-nav-bg-hover);
+      color: var(--color-nav-fg-active);
     }
   }
 }

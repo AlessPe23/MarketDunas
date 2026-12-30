@@ -9,7 +9,7 @@ export default defineConfig({
   },
   css: { modules: { localsConvention: 'camelCaseOnly' } },
   // Solo desarrollo: reenvía la API al backend local (src/api), así el navegador usa un único origen.
-  server: { port: 5173, strictPort: true, proxy: { '/api': 'http://localhost:5080' } },
+  server: { port: 5173, strictPort: true, proxy: { '/api': process.env.MARKETDUNAS_API ?? 'http://localhost:5080' } },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

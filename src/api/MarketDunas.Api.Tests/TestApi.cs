@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using MarketDunas.Api.Infrastructure.Persistence;
 using MarketDunas.Api.Infrastructure.Security;
 using MarketDunas.Api.Tests;
@@ -37,7 +40,55 @@ public sealed class TestApi : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Critical).AddFilter(null, LogLevel.Critical));
     }
 
-    public async ValueTask InitializeAsync() => await WithDbAsync(db => db.Database.MigrateAsync());
+    public const string AdminName = "test-admin";
+
+    /// <summary>Contraseña aleatoria de cada ejecución: ninguna prueba depende de una fija.</summary>
+    public string Password { get; } = $"clave-{Guid.NewGuid():N}";
+
+    /// <summary>Cuentas y roles que dejan las migraciones, antes de crear la primera cuenta. Debe ser cero.</summary>
+    public int AccountsAfterMigration { get; private set; }
+
+    /// <summary>Estado de la sesión y resultado de los dos intentos simultáneos de crear la primera cuenta.</summary>
+    public (bool NeedsSetup, HttpStatusCode[] Attempts) Setup { get; private set; }
+
+    public async ValueTask InitializeAsync()
+    {
+        await WithDbAsync(db => db.Database.MigrateAsync());
+        AccountsAfterMigration = await WithDbAsync(async db => await db.Users.CountAsync() + await db.Roles.CountAsync());
+        var session = await CreateAppClient().GetFromJsonAsync<JsonNode>("/api/v1/auth/session");
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => CreateAppClient().PostAsJsonAsync(
+            "/api/v1/auth/setup", new { userName = AdminName, displayName = "Administración de prueba", password = Password })));
+        Setup = ((bool)session!["needsSetup"]!, [.. attempts.Select(attempt => attempt.StatusCode)]);
+    }
+
+    /// <summary>Cliente sin sesión que envía la cabecera de la aplicación.</summary>
+    public HttpClient CreateAppClient()
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(RequestOriginGuard.Header, "1");
+        return client;
+    }
+
+    public HttpClient CreateAdminClient() => CreateSignedInClientAsync(AdminName).GetAwaiter().GetResult();
+
+    public async Task<HttpClient> CreateSignedInClientAsync(string userName)
+    {
+        var client = CreateAppClient();
+        (await client.PostAsJsonAsync("/api/v1/auth/login", new { userName, password = Password })).EnsureSuccessStatusCode();
+        return client;
+    }
+
+    /// <summary>Crea una cuenta con un rol que solo tiene esos permisos y devuelve su cliente con sesión iniciada.</summary>
+    public async Task<(HttpClient Client, string UserName, int UserId, int RoleId)> CreateUserAsync(params string[] permissions)
+    {
+        var admin = CreateAdminClient();
+        var name = $"test-{Guid.NewGuid():N}"[..20];
+        var role = await (await admin.PostAsJsonAsync("/api/v1/roles", new { name, permissions })).Content.ReadFromJsonAsync<JsonNode>();
+        var roleId = (int)role!["id"]!;
+        var user = await (await admin.PostAsJsonAsync("/api/v1/users", new { userName = name, displayName = "Cuenta de prueba", password = Password, roleIds = new[] { roleId } }))
+            .Content.ReadFromJsonAsync<JsonNode>();
+        return (await CreateSignedInClientAsync(name), name, (int)user!["id"]!, roleId);
+    }
 
     public override async ValueTask DisposeAsync()
     {

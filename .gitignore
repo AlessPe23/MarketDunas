@@ -447,3 +447,10 @@ appsettings.*.json
 *.key
 # Copias de seguridad de SQL Server
 *.bak
+
+# ── MarketDunas: datos del negocio ──
+# El repositorio es público: ningún libro ni exportación con productos, costos o ventas reales se versiona.
+*.xls
+*.xlsx
+*.xlsm
+*.csv

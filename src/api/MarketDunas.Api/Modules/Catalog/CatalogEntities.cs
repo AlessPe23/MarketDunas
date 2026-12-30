@@ -6,6 +6,9 @@ public sealed class Product
     public required string Code { get; set; }
     public required string Name { get; set; }
     public string? Brand { get; set; }
+
+    /// <summary>Presentación comercial («Bolsa 5 kg»). Solo describe; la cantidad se mide con <see cref="UnitCode"/>.</summary>
+    public string? Presentation { get; set; }
     public int? CategoryId { get; set; }
     public required string UnitCode { get; set; }
     public int? SupplierId { get; set; }

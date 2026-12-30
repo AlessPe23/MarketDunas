@@ -17,25 +17,48 @@
     font-size: var(--text-sm);
     line-height: var(--leading-sm);
   }
+  .compactTable {
+    min-width: 0;
+  }
+  .compactSort {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0 var(--space-4) var(--space-4);
+  }
+  .compactFacts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    margin-top: var(--space-2);
+  }
+  .compactFacts strong {
+    font-weight: var(--weight-semibold);
+    font-size: var(--text-md);
+  }
+  .compactPrice {
+    margin-left: auto;
+  }
   .table th {
     position: sticky;
     top: var(--topbar-h);
     z-index: var(--z-sticky);
-    height: 2.25rem;
+    height: 2.625rem;
     padding: 0 var(--space-3);
     background: var(--color-bg-subtle);
     border-bottom: var(--border-width) solid var(--color-border-subtle);
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     line-height: var(--leading-xs);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
     text-align: left;
     white-space: nowrap;
   }
   .table td {
     height: var(--row-h);
     padding: var(--space-2) var(--space-3);
-    border-bottom: var(--border-width) solid var(--stone-150);
+    border-bottom: var(--border-width) solid var(--color-border-subtle);
     vertical-align: middle;
   }
   .table tbody tr:last-child td {
@@ -53,11 +76,12 @@
 
   /* Anchos: producto con mínimo garantizado (nombre + menú ⋮); cantidades y montos sin saltos de línea. */
   .selectCell {
-    width: 2.75rem;
+    width: 3.25rem;
+    padding-left: var(--space-4) !important;
     padding-right: 0 !important;
   }
-  .table th:nth-child(2),
-  .table td:nth-child(2) {
+  .table:not(.compactTable) th:nth-child(2),
+  .table:not(.compactTable) td:nth-child(2) {
     min-width: 16.25rem;
   }
   .table th:nth-child(5),
@@ -100,7 +124,7 @@
   .productCell {
     display: flex;
     align-items: flex-start;
-    gap: var(--space-1);
+    gap: var(--space-3);
   }
   .productText {
     flex: 1 1 auto;
@@ -116,7 +140,7 @@
     line-clamp: 2;
     overflow: hidden;
     overflow-wrap: anywhere;
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
   }
   .nameButton {
     display: block;
@@ -132,7 +156,6 @@
   .code {
     margin-top: 2px;
     color: var(--color-text-muted);
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: var(--leading-xs);
     overflow-wrap: anywhere;
@@ -156,20 +179,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .future {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-1);
-    margin-top: 2px;
-    color: var(--color-warning-fg);
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
-    font-weight: var(--weight-medium);
-  }
-  .future svg {
-    flex: none;
-    margin-top: 1px;
   }
 
   .selected td {
@@ -198,14 +207,11 @@
 
   /*
    * Columnas opcionales según el ANCHO DEL CONTENEDOR (no del contenido): no aparecen ni desaparecen al paginar.
-   * Cuando no caben, el proveedor y la marca de fecha futura pasan a la celda de producto.
+   * Cuando no caben, el proveedor pasa a la celda de producto.
    */
   .colSupplier,
   .colUpdated {
     display: none;
-  }
-  .futureNarrow {
-    display: block;
   }
   @container inventory (min-width: 58rem) {
     .colSupplier {
@@ -218,9 +224,6 @@
   @container inventory (min-width: 68.5rem) {
     .colUpdated {
       display: table-cell;
-    }
-    .futureNarrow {
-      display: none;
     }
   }
 }

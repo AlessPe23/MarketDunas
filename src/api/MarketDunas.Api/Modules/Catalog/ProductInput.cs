@@ -1,3 +1,5 @@
+using MarketDunas.Api.Infrastructure.Errors;
+
 namespace MarketDunas.Api.Modules.Catalog;
 
 /// <summary>Datos de un producto ya validados y normalizados.</summary>
@@ -5,6 +7,7 @@ public sealed record ProductInput(
     string Code,
     string Name,
     string? Brand,
+    string? Presentation,
     int? CategoryId,
     string UnitCode,
     int? SupplierId,
@@ -12,40 +15,21 @@ public sealed record ProductInput(
     decimal? SalePrice)
 {
     /// <summary>Valida el formato. Devuelve los errores por campo; si no hay ninguno, <paramref name="input"/> tiene valor.</summary>
-    public static Dictionary<string, string> Validate(ProductRequest request, out ProductInput? input)
+    public static FieldErrors Validate(ProductRequest request, out ProductInput? input)
     {
-        var errors = new Dictionary<string, string>();
-        var code = Required("code", request.Code, CatalogLimits.ProductCode);
-        var name = Required("name", request.Name, CatalogLimits.ProductName);
-        var unitCode = Required("unitCode", request.UnitCode, CatalogLimits.UnitCode);
-        var brand = string.IsNullOrWhiteSpace(request.Brand) ? null : request.Brand.Trim();
-        if (brand?.Length > CatalogLimits.Brand)
-        {
-            errors["brand"] = $"No puede superar {CatalogLimits.Brand} caracteres.";
-        }
-
+        var errors = new FieldErrors();
+        var code = errors.Required("code", request.Code, CatalogLimits.ProductCode);
+        var name = errors.Required("name", request.Name, CatalogLimits.ProductName);
+        var unitCode = errors.Required("unitCode", request.UnitCode, CatalogLimits.UnitCode);
+        var brand = errors.Optional("brand", request.Brand, CatalogLimits.Brand);
+        var presentation = errors.Optional("presentation", request.Presentation, CatalogLimits.Presentation);
         var purchasePrice = Price("purchasePrice", request.PurchasePrice);
         var salePrice = Price("salePrice", request.SalePrice);
 
         input = errors.Count > 0
             ? null
-            : new ProductInput(code, name, brand, request.CategoryId, unitCode, request.SupplierId, purchasePrice, salePrice);
+            : new ProductInput(code, name, brand, presentation, request.CategoryId, unitCode, request.SupplierId, purchasePrice, salePrice);
         return errors;
-
-        string Required(string field, string? value, int maxLength)
-        {
-            var text = value?.Trim() ?? "";
-            if (text.Length == 0)
-            {
-                errors[field] = "Es obligatorio.";
-            }
-            else if (text.Length > maxLength)
-            {
-                errors[field] = $"No puede superar {maxLength} caracteres.";
-            }
-
-            return text;
-        }
 
         decimal? Price(string field, string? value)
         {
@@ -75,6 +59,7 @@ public sealed record ProductInput(
         product.Code = Code;
         product.Name = Name;
         product.Brand = Brand;
+        product.Presentation = Presentation;
         product.CategoryId = CategoryId;
         product.UnitCode = UnitCode;
         product.SupplierId = SupplierId;

@@ -10,8 +10,8 @@ export const PAGE_SIZES = [10, 25, 50] as const
  * Estado de vista del inventario: filtros, orden, paginación y selección.
  * La selección persiste al cambiar filtros o páginas y puede incluir productos que ya no están visibles.
  */
-export function useInventoryView(items: readonly InventoryItem[]) {
-  const [filters, setFilters] = useState<InventoryFilters>(EMPTY_FILTERS)
+export function useInventoryView(items: readonly InventoryItem[], initial: Partial<InventoryFilters> = {}) {
+  const [filters, setFilters] = useState<InventoryFilters>(() => ({ ...EMPTY_FILTERS, ...initial }))
   const [sort, setSort] = useState<{ key: SortKey; direction: SortDirection }>({ key: 'name', direction: 'asc' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0])

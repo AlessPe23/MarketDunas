@@ -1,0 +1,100 @@
+@layer features {
+  .primaryLink {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-h);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-action-bg);
+    color: var(--color-action-fg);
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
+  }
+  .primaryLink:hover {
+    background: var(--color-action-bg-hover);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .search {
+    flex: 0 1 20rem;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .list > li {
+    border-top: var(--border-width) solid var(--color-border-subtle);
+  }
+  .item {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    width: 100%;
+    padding: var(--space-3) var(--space-5);
+    border: 0;
+    background: none;
+    text-align: left;
+    transition: background-color var(--dur-hover) ease;
+  }
+  .list > li:last-child .item {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+  .item:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-border-focus);
+  }
+  .item[aria-current='true'] {
+    background: var(--color-bg-selected);
+  }
+  .item[aria-current='true']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--color-action-bg);
+  }
+  .itemBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .itemNone {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .itemName {
+    min-width: 0;
+    font-weight: var(--weight-semibold);
+  }
+  .sheet {
+    width: min(36rem, 100vw);
+  }
+  @media (min-width: 68.75rem) {
+    .layout {
+      grid-template-columns: minmax(20rem, 5fr) minmax(0, 8fr);
+    }
+    .detail {
+      position: sticky;
+      top: calc(var(--topbar-h) + var(--space-4));
+    }
+  }
+  @media (max-width: 35.9375rem) {
+    .search {
+      flex-basis: 100%;
+    }
+    .item {
+      padding-inline: var(--space-4);
+    }
+  }
+}

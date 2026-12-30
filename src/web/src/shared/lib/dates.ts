@@ -1,29 +1,25 @@
-/**
- * Fechas DATETIME2 (sin zona horaria): se tratan como valores «de pared» (YYYY-MM-DDTHH:mm:ss) y NUNCA se
- * convierten a UTC ni a la zona local, para no desplazar el día. Se formatean desde sus componentes.
- */
-const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})/
+/** Las fechas llegan en UTC y siempre se muestran con la hora de Perú, sea cual sea la zona del equipo. */
+const timeZone = 'America/Lima'
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+const dateFormat = new Intl.DateTimeFormat('es-PE', { timeZone, day: '2-digit', month: 'short', year: 'numeric' })
+const timeFormat = new Intl.DateTimeFormat('es-PE', { timeZone, hour: '2-digit', minute: '2-digit' })
+const dayMonth = new Intl.DateTimeFormat('es-PE', { timeZone: 'UTC', day: 'numeric', month: 'short' })
 
-const dateFormat = new Intl.DateTimeFormat('es-PE', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' })
+/** «29 dic 2026» */
+export const formatDate = (iso: string) => dateFormat.format(new Date(iso))
 
-export function formatWallDate(value: string): string {
-  const match = WALL_CLOCK.exec(value)
-  if (!match) return '—'
-  const [, year, month, day] = match
-  return dateFormat.format(new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))))
-}
+/** «29 dic 2026, 04:15 p. m.» */
+export const formatDateTime = (iso: string) => `${formatDate(iso)}, ${timeFormat.format(new Date(iso))}`
 
-/** Verdadero si la fecha (solo día) es posterior al día local de `now`. No es una regla de negocio: solo una marca informativa. */
-export function isFutureWallDate(value: string, now: Date = new Date()): boolean {
-  const match = WALL_CLOCK.exec(value)
-  if (!match) return false
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-  return `${match[1]}-${match[2]}-${match[3]}` > today
-}
+/** Día sin hora («2026-12-28») como «28 dic». */
+export const formatDay = (day: string) => dayMonth.format(new Date(`${day}T00:00:00Z`)).replace('.', '')
 
-/** Serializa un día local como DATETIME2 a medianoche. */
-export function toWallDateTime(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T00:00:00`
+/** «Ahora», «Hace 5 min», «Hoy, 09:10 a. m.», «Ayer, …» o la fecha con la hora. */
+export function formatWhen(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso)
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000)
+  if (minutes < 1) return 'Ahora'
+  if (minutes < 60) return `Hace ${minutes} min`
+  const days = Math.round((Date.parse(dayKey.format(now)) - Date.parse(dayKey.format(at))) / 86_400_000)
+  return days > 1 ? formatDateTime(iso) : `${days === 0 ? 'Hoy' : 'Ayer'}, ${timeFormat.format(at)}`
 }

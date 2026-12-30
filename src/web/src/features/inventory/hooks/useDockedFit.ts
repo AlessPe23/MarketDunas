@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { RefObject } from 'react'
 
 /** Altura de la cabecera de aplicación en rem (--topbar-h): el panel se fija debajo de ella. */
-const TOPBAR_REM = 3
+const TOPBAR_REM = 3.75
 
 /**
  * Panel acoplado: limita la altura máxima al espacio visible bajo su posición actual (tras cabecera, indicadores y

@@ -47,7 +47,7 @@ export function GalleryPage() {
   const [dialog, setDialog] = useState(false)
   return (
     <>
-      <h1>Sistema de diseño «Duna»</h1>
+      <h1>Sistema de diseño de MarketDunas</h1>
       <p className={styles.lead}>Galería de referencia (solo desarrollo). La documentación está en DESIGN.md.</p>
 
       <Section title="Colores semánticos">
@@ -62,8 +62,8 @@ export function GalleryPage() {
       </Section>
 
       <Section title="Tipografía">
-        <p className={styles.sansLarge}>Geist · Productos e inventario — áéíóú ñ ¿? ¡! 0123456789</p>
-        <p className={styles.mono}>Geist Mono · DEMO-ACE-SOYA-1L-0001</p>
+        <p className={styles.sansLarge}>Inter · Productos e inventario — áéíóú ñ ¿? ¡! 0123456789</p>
+        <p className={styles.mono}>Código · ABA-003</p>
         <p className="num">Cifras tabulares: 1,284,000.500 · S/ 12,345,678.90</p>
       </Section>
 

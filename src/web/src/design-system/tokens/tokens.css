@@ -1,62 +1,82 @@
 /*
- * Tokens del sistema de diseño «Duna».
+ * Tokens del sistema de diseño «MarketDunas Premium Retail».
  * Capas: primitivos (paleta cruda) → semánticos (uso). Los componentes SOLO consumen tokens semánticos.
  * Los pares de contraste de las referencias aprobadas están documentados en DESIGN.md.
  */
 @layer tokens {
   :root {
-    /* ── Primitivos: neutros cálidos (piedra) ── */
-    --stone-0: #ffffff;
-    --stone-50: #faf8f4;
-    --stone-100: #f3f0ea;
-    --stone-150: #ebe7df;
-    --stone-200: #e1dcd2;
-    --stone-300: #ccc5b8;
-    --stone-450: #8b8374;
-    --stone-600: #5c554a;
-    --stone-700: #443e35;
-    --stone-900: #1e1b17;
+    /* ── Primitivos: neutros con matiz verde (hoja) ── */
+    --leaf-0: #ffffff;
+    --leaf-50: #f5f7f3;
+    --leaf-75: #f9fbf8;
+    --leaf-100: #eef2ec;
+    --leaf-200: #e5ebe5;
+    --leaf-300: #cfd9d0;
+    --leaf-450: #84928a;
+    --leaf-500: #718078;
+    --leaf-600: #5c6a62;
+    --leaf-700: #43504a;
+    --leaf-900: #28332f;
 
-    /* ── Primitivos: Oasis (acento) ── */
-    --oasis-50: #eaf8f8;
-    --oasis-600: #0b7783;
-    --oasis-700: #0b5f69;
-    --oasis-800: #0d4c55;
+    /* ── Primitivos: verdes de marca y lima ── */
+    --forest-50: #eaf4ee;
+    --forest-100: #d5e8dc;
+    --forest-600: #2f7d5b;
+    --forest-700: #27694c;
+    --forest-800: #1f5640;
+    --forest-900: #173f35;
+    --forest-950: #11312a;
+    --lime-300: #b5d66b;
+    --lime-100: #edf5da;
 
     /* ── Primitivos: estados ── */
-    --green-fg: #1a6633;
-    --green-bg: #eef8f0;
-    --amber-fg: #8f5500;
-    --amber-bg: #fff7e6;
-    --red-fg: #9b2518;
-    --red-bg: #fdeeec;
-    --blue-fg: #234ca0;
-    --blue-bg: #edf3fe;
+    --green-fg: #1f6b46;
+    --green-bg: #e8f4ec;
+    --amber-fg: #8a5406;
+    --amber-bg: #fdf3df;
+    --red-fg: #a13427;
+    --red-bg: #fbecea;
+    --violet-fg: #4b569f;
+    --violet-bg: #eef0fa;
 
     /* ── Semánticos: superficies y texto ── */
-    --color-bg-app: var(--stone-50);
-    --color-bg-surface: var(--stone-0);
-    --color-bg-subtle: var(--stone-100);
-    --color-bg-hover: #f6f3ee;
-    --color-bg-selected: var(--oasis-50);
-    --color-bg-inverse: var(--stone-900);
-    --color-text-primary: var(--stone-900);
-    --color-text-secondary: var(--stone-700);
-    --color-text-muted: var(--stone-600);
-    --color-text-inverse: var(--stone-50);
-    --color-text-link: var(--oasis-700);
+    --color-bg-app: var(--leaf-50);
+    --color-bg-surface: var(--leaf-0);
+    --color-bg-subtle: var(--leaf-75);
+    --color-bg-hover: #f3f7f3;
+    --color-bg-selected: var(--forest-50);
+    --color-bg-inverse: var(--forest-900);
+    --color-bg-accent: var(--lime-100);
+    --color-text-primary: var(--leaf-900);
+    --color-text-secondary: var(--leaf-700);
+    /* #718078 (referencia de texto secundario) no llega a 4.5:1; el texto pequeño usa un paso más oscuro. */
+    --color-text-muted: var(--leaf-600);
+    --color-text-inverse: #ffffff;
+    --color-text-link: var(--forest-700);
+    --color-text-brand: var(--forest-900);
+    --color-icon-muted: var(--leaf-500);
 
     /* ── Semánticos: bordes ── */
-    --color-border-subtle: var(--stone-200);
-    --color-border-strong: var(--stone-300);
-    --color-border-control: var(--stone-450);
-    --color-border-focus: var(--oasis-600);
+    --color-border-subtle: var(--leaf-200);
+    --color-border-strong: var(--leaf-300);
+    --color-border-control: var(--leaf-450);
+    --color-border-focus: var(--forest-600);
 
     /* ── Semánticos: acción ── */
-    --color-action-bg: var(--oasis-600);
-    --color-action-bg-hover: var(--oasis-700);
-    --color-action-bg-active: var(--oasis-800);
-    --color-action-fg: var(--stone-0);
+    --color-action-bg: var(--forest-600);
+    --color-action-bg-hover: var(--forest-700);
+    --color-action-bg-active: var(--forest-800);
+    --color-action-fg: var(--leaf-0);
+
+    /* ── Semánticos: menú lateral ── */
+    --color-nav-bg: var(--forest-900);
+    --color-nav-fg: #cfdfd7;
+    --color-nav-fg-active: #ffffff;
+    --color-nav-fg-muted: #a3bdb1;
+    --color-nav-bg-hover: rgb(255 255 255 / 0.06);
+    --color-nav-bg-active: rgb(255 255 255 / 0.12);
+    --color-nav-border: rgb(255 255 255 / 0.12);
+    --color-accent: var(--lime-300);
 
     /* ── Semánticos: estado (siempre acompañados de icono o texto) ── */
     --color-success-bg: var(--green-bg);
@@ -65,33 +85,45 @@
     --color-warning-fg: var(--amber-fg);
     --color-danger-bg: var(--red-bg);
     --color-danger-fg: var(--red-fg);
-    --color-info-bg: var(--blue-bg);
-    --color-info-fg: var(--blue-fg);
-    --color-neutral-bg: var(--stone-150);
-    --color-neutral-fg: var(--stone-700);
+    --color-info-bg: var(--violet-bg);
+    --color-info-fg: var(--violet-fg);
+    --color-neutral-bg: var(--leaf-100);
+    --color-neutral-fg: var(--leaf-700);
+    /* Rellenos sólidos de estado (barras de composición). */
+    --color-success-solid: #4c9a73;
+    --color-warning-solid: #dba13f;
+    --color-danger-solid: #c8604f;
+    --color-neutral-solid: #b3beb6;
 
-    /* ── Gráficos (máximo cuatro series) ── */
-    --chart-1: #0b7783;
-    --chart-2: #5b4bb7;
-    --chart-3: #b8741a;
-    --chart-4: #5c554a;
+    /* ── Gráficos (validados: banda de luminosidad, croma y daltonismo) ── */
+    --chart-1: #1f8258;
+    --chart-2: #5b6bc0;
+    --chart-3: #c77f12;
+    --chart-4: #5c6a62;
+    --chart-grid: var(--leaf-200);
 
     /* ── Tipografía ── */
-    --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-display: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
+    --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
     --text-xs: 0.75rem; /* 12 */
     --text-sm: 0.8125rem; /* 13 · datos de tabla */
     --text-md: 0.875rem; /* 14 · cuerpo */
     --text-lg: 1rem; /* 16 */
-    --text-xl: 1.25rem; /* 20 · título de página */
+    --text-xl: 1.25rem; /* 20 */
+    --text-2xl: 1.625rem; /* 26 · título de página */
+    --text-3xl: 2rem; /* 32 · cifra principal */
     --leading-xs: 1rem;
     --leading-sm: 1.125rem;
     --leading-md: 1.25rem;
     --leading-lg: 1.5rem;
     --leading-xl: 1.75rem;
+    --leading-2xl: 2.125rem;
+    --leading-3xl: 2.375rem;
     --weight-regular: 400;
     --weight-medium: 500;
     --weight-semibold: 600;
+    --weight-bold: 700;
 
     /* ── Espaciado (base de 4 px) ── */
     --space-0: 0;
@@ -107,17 +139,18 @@
     --space-16: 4rem; /* 64 */
 
     /* ── Radios y bordes ── */
-    --radius-xs: 0.25rem; /* 4 */
-    --radius-sm: 0.375rem; /* 6 */
-    --radius-md: 0.5rem; /* 8 */
-    --radius-lg: 0.75rem; /* 12 */
+    --radius-xs: 0.375rem; /* 6 */
+    --radius-sm: 0.625rem; /* 10 */
+    --radius-md: 1rem; /* 16 */
+    --radius-lg: 1.25rem; /* 20 */
     --radius-full: 999px;
     --border-width: 1px;
 
     /* ── Elevación ── */
-    --shadow-popover: 0 4px 12px rgb(30 27 23 / 0.1), 0 1px 3px rgb(30 27 23 / 0.08);
-    --shadow-dialog: 0 16px 40px rgb(30 27 23 / 0.16), 0 2px 6px rgb(30 27 23 / 0.1);
-    --shadow-toast: 0 8px 24px rgb(30 27 23 / 0.14), 0 1px 4px rgb(30 27 23 / 0.1);
+    --shadow-card: 0 1px 2px rgb(23 63 53 / 0.04), 0 4px 16px rgb(23 63 53 / 0.03);
+    --shadow-popover: 0 4px 12px rgb(23 49 42 / 0.1), 0 1px 3px rgb(23 49 42 / 0.08);
+    --shadow-dialog: 0 16px 40px rgb(23 49 42 / 0.16), 0 2px 6px rgb(23 49 42 / 0.1);
+    --shadow-toast: 0 8px 24px rgb(23 49 42 / 0.14), 0 1px 4px rgb(23 49 42 / 0.1);
 
     /* ── Capas (z-index) ── */
     --z-base: 0;
@@ -142,21 +175,21 @@
     --focus-ring: 0 0 0 2px var(--color-bg-app), 0 0 0 4px var(--color-border-focus);
 
     /* ── Dimensiones de la aplicación (referencias aprobadas) ── */
-    --sidebar-w-expanded: 14.5rem; /* 232 */
-    --sidebar-w-collapsed: 3.5rem; /* 56 */
-    --topbar-h: 3rem; /* 48 */
+    --sidebar-w-expanded: 15.5rem; /* 248 */
+    --sidebar-w-collapsed: 4.5rem; /* 72 */
+    --topbar-h: 3.75rem; /* 60 */
     --content-max: 90rem; /* 1440 */
     --content-gutter: var(--space-6); /* 24 */
-    --control-h: 2rem; /* 32 */
-    --row-h: 2.75rem; /* 44 */
+    --control-h: 2.375rem; /* 38 */
+    --row-h: 3.5rem; /* 56 */
     --opacity-disabled: 0.55;
   }
 
   /* Objetivos táctiles más grandes con puntero grueso. */
   @media (pointer: coarse) {
     :root {
-      --control-h: 2.5rem; /* 40 */
-      --row-h: 3.25rem; /* 52 */
+      --control-h: 2.75rem; /* 44 */
+      --row-h: 3.75rem; /* 60 */
     }
   }
 
@@ -171,21 +204,21 @@
    * de contraste en esta fase. No usar en producto hasta auditarlo. Ver DESIGN.md.
    */
   :root[data-theme='dark'] {
-    --color-bg-app: #16140f;
-    --color-bg-surface: #1e1b17;
-    --color-bg-subtle: #26231d;
-    --color-bg-hover: #2a2721;
-    --color-bg-selected: #0d3a40;
-    --color-text-primary: #faf8f4;
-    --color-text-secondary: #e1dcd2;
-    --color-text-muted: #ccc5b8;
-    --color-border-subtle: #3a362e;
-    --color-border-strong: #4a453b;
-    --color-border-control: #8b8374;
-    --color-border-focus: #4fb6c0;
-    --color-action-bg: #4fb6c0;
-    --color-action-bg-hover: #6cc6ce;
-    --color-action-bg-active: #8ad4da;
-    --color-action-fg: #16140f;
+    --color-bg-app: #101815;
+    --color-bg-surface: #17211d;
+    --color-bg-subtle: #1c2823;
+    --color-bg-hover: #21302a;
+    --color-bg-selected: #1d3c30;
+    --color-text-primary: #f1f5f1;
+    --color-text-secondary: #d3ddd6;
+    --color-text-muted: #aebbb3;
+    --color-border-subtle: #2a3832;
+    --color-border-strong: #3a4a43;
+    --color-border-control: #718078;
+    --color-border-focus: #7cc4a0;
+    --color-action-bg: #7cc4a0;
+    --color-action-bg-hover: #93d1b2;
+    --color-action-bg-active: #aadcc3;
+    --color-action-fg: #11312a;
   }
 }

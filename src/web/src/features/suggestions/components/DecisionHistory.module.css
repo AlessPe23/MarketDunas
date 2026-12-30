@@ -1,0 +1,50 @@
+@layer features {
+  .product {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 19rem;
+  }
+  .product strong,
+  .product div > span {
+    display: block;
+  }
+  .product strong {
+    font-weight: var(--weight-semibold);
+  }
+  .product div > span,
+  .muted {
+    color: var(--color-text-muted);
+  }
+  .product div > span {
+    margin-top: 2px;
+    font-size: var(--text-xs);
+  }
+  .cards li {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-5);
+    border-top: var(--border-width) solid var(--color-border-subtle);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+  .cardTop {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .cardTop strong {
+    color: var(--color-text-primary);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+  }
+  .note {
+    min-width: 11rem;
+    max-width: 16rem;
+    overflow-wrap: anywhere;
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+}

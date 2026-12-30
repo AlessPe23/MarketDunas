@@ -3,7 +3,7 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-overlay);
-    background: rgb(30 27 23 / 0.4);
+    background: rgb(17 49 42 / 0.42);
     animation: fade var(--dur-pop) var(--ease-out);
   }
   .content {
@@ -25,11 +25,14 @@
     border-radius: var(--radius-lg);
     animation: pop var(--dur-dialog) var(--ease-out);
   }
+  .wide {
+    width: min(46rem, calc(100vw - var(--space-8)));
+  }
   .sheet,
   .drawer {
     top: 0;
     bottom: 0;
-    width: min(26.25rem, 92vw);
+    width: min(28rem, 94vw);
     border-radius: 0;
     animation: slide-from-right var(--dur-dialog) var(--ease-drawer);
   }
@@ -46,10 +49,10 @@
   .header {
     flex: none;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-4);
+    padding: var(--space-5) var(--space-5) var(--space-4);
     border-bottom: var(--border-width) solid var(--color-border-subtle);
   }
   .title {
@@ -62,7 +65,7 @@
     overflow: hidden;
   }
   .description {
-    padding: var(--space-3) var(--space-4) 0;
+    padding: var(--space-3) var(--space-5) 0;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
@@ -70,14 +73,20 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--space-4);
+    padding: var(--space-5);
   }
   .footer {
     flex: none;
     display: grid;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-4) var(--space-5);
     border-top: var(--border-width) solid var(--color-border-subtle);
+  }
+
+  .modal .footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   @keyframes fade {

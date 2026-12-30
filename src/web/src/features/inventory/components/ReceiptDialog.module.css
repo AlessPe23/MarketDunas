@@ -1,0 +1,47 @@
+@layer features {
+  .form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .lines > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 9rem auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: var(--border-width) solid var(--color-border-subtle);
+  }
+  .product {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .product strong,
+  .product span {
+    display: block;
+  }
+  .product strong {
+    font-weight: var(--weight-semibold);
+  }
+  .product span {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+  @media (max-width: 35.9375rem) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lines > li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .product {
+      grid-column: 1 / -1;
+    }
+  }
+}

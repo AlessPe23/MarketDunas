@@ -1,6 +1,7 @@
 namespace MarketDunas.Api.Modules.Access;
 
-// Solo persistencia. Sin cuentas, roles ni contraseñas predeterminadas: los perfiles y permisos dependen de D9.
+// Sin cuentas ni contraseñas predeterminadas. Los permisos de cada rol son datos administrables: los perfiles
+// definitivos dependen de D9.
 
 public sealed class User
 {
@@ -20,6 +21,7 @@ public sealed class Role
     public int Id { get; set; }
     public required string Name { get; set; }
     public ICollection<UserRole> UserRoles { get; } = [];
+    public ICollection<RolePermission> Permissions { get; } = [];
 }
 
 public sealed class UserRole
@@ -28,4 +30,11 @@ public sealed class UserRole
     public int RoleId { get; set; }
     public User? User { get; set; }
     public Role? Role { get; set; }
+}
+
+/// <summary>Permiso concedido a un rol. Los códigos posibles están en <see cref="AccessPermissions"/>.</summary>
+public sealed class RolePermission
+{
+    public int RoleId { get; set; }
+    public required string Permission { get; set; }
 }

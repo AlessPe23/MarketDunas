@@ -1,22 +1,15 @@
 import type { DecimalString } from '@/shared/lib/decimal'
 
 /**
- * Modelo de dominio de inventario.
- *
- * Respaldo documental: la tesis documenta el registro/consulta de inventario (existencias), productos, proveedores y
- * pedidos como funciones PROPUESTAS (F-02, F-03). NO define campos, categorías, unidades, precios ni reglas
- * (PR-04, PR-05, PR-09, PR-19 abiertos). Todo lo que sigue es una PROPUESTA de trabajo (marcada en `PROVISIONAL`
- * dentro de `provisional.ts`), no un requisito aprobado.
- *
- * Producto (catálogo) y existencia (registro de stock) son conceptos relacionados pero separados: el stock cambia
- * con movimientos que la documentación aún no define (PR-19); el producto no.
+ * Modelo de lectura del catálogo y las existencias, con la forma que entrega la API.
+ * Producto y existencia están separados: la existencia solo cambia con movimientos registrados en el servidor.
  */
 
 export type ProductId = number
 export type CategoryId = number
 export type SupplierId = number
 
-/** Unidad de medida. `allowsFractions` es una propiedad provisional de la unidad, no una regla aprobada. */
+/** Unidad de medida. `allowsFractions` indica si sus cantidades admiten decimales. */
 export interface UnitOfMeasure {
   code: string
   name: string
@@ -32,31 +25,37 @@ export interface Category {
 export interface Supplier {
   id: SupplierId
   name: string
+  /** Días que demora en entregar; `null` si no se conoce. */
+  leadTimeDays: number | null
+  isActive: boolean
 }
 
 /** Identidad y datos de catálogo del producto. Los campos opcionales pueden faltar sin invalidar el registro. */
 export interface Product {
   id: ProductId
-  /** Código interno. Los de demostración empiezan por «DEMO-». */
+  /** Código interno. No es un código de barras. */
   code: string
   name: string
   brand: string | null
+  /** Presentación comercial («Bolsa 5 kg»). */
+  presentation: string | null
   categoryId: CategoryId | null
   unitCode: string
   supplierId: SupplierId | null
-  /** DECIMAL(18,2) como cadena. No se asume cuál de los dos precios usará el negocio. */
+  /** DECIMAL(18,2) como cadena. */
   purchasePrice: DecimalString | null
   salePrice: DecimalString | null
+  isActive: boolean
+  /** Versión del registro: el servidor rechaza una edición hecha sobre datos ya cambiados por otra persona. */
+  version: string
 }
 
-/** Existencia de un producto. `quantity === null` significa «sin dato» (distinto de "0"). */
+/** Existencia de un producto con movimientos. Un producto que no figura no tiene existencia registrada (distinto de cero). */
 export interface StockRecord {
   productId: ProductId
-  /** DECIMAL(18,3) como cadena. Puede ser negativa en los datos recibidos; su tratamiento está pendiente (PR-19). */
-  quantity: DecimalString | null
-  /** Nivel de referencia DEMOSTRATIVO usado para «Stock bajo». No es stock mínimo ni punto de reorden (PR-04). */
-  referenceLevel: DecimalString
-  /** DATETIME2 sin zona horaria (YYYY-MM-DDTHH:mm:ss). */
+  /** DECIMAL(18,3) como cadena; el servidor nunca permite un valor negativo. */
+  quantity: DecimalString
+  /** Fecha y hora UTC (ISO 8601). */
   updatedAt: string
 }
 
@@ -75,13 +74,16 @@ export interface InventoryItem {
   code: string
   name: string
   brand: string | null
+  presentation: string | null
   category: Category | null
   unit: UnitOfMeasure
   supplier: Supplier | null
+  /** `null`: sin existencia registrada. */
   stock: DecimalString | null
-  referenceLevel: DecimalString | null
   purchasePrice: DecimalString | null
   salePrice: DecimalString | null
-  /** `null` si el producto no tiene registro de existencia. */
+  /** Último movimiento de existencias; `null` si no tiene ninguno. */
   updatedAt: string | null
+  isActive: boolean
+  version: string
 }

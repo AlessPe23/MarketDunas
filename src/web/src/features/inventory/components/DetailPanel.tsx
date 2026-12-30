@@ -1,15 +1,18 @@
 import { useEffect, useRef } from 'react'
-import { Badge, Button, Dialog, IconButton, useToast } from '@/design-system'
+import { Button, Dialog, IconButton } from '@/design-system'
 import { ChevronDown, ChevronUp, X } from '@/design-system/icons'
 import { useScrollable } from '@/shared/hooks/useScrollable'
 import { cx } from '@/shared/lib/cx'
 import { formatMoney, formatQuantity, NBSP } from '@/shared/lib/decimal'
-import { formatWallDate, isFutureWallDate } from '@/shared/lib/dates'
+import { formatDateTime } from '@/shared/lib/dates'
 import { collapseSpaces } from '@/shared/lib/text'
+import { ProductImage } from '@/features/catalog/components/ProductImage'
 import { classifyStock } from '../domain/stock'
 import type { InventoryItem } from '../domain/model'
 import { useDockedFit } from '../hooks/useDockedFit'
-import { InconsistentStockNote, StockStateBadge } from './StockStateBadge'
+import { useProductActions } from '../hooks/useProductActions'
+import { RecentMovements } from './RecentMovements'
+import { StockStateBadge } from './StockStateBadge'
 import styles from './DetailPanel.module.css'
 
 interface DetailPanelProps {
@@ -25,9 +28,15 @@ interface DetailPanelProps {
 
 function DetailBody({ product }: { product: InventoryItem }) {
   const name = collapseSpaces(product.name)
-  const future = product.updatedAt !== null && isFutureWallDate(product.updatedAt)
   return (
     <>
+      <div className={styles.stockBox}>
+        <div>
+          <p>Existencia actual</p>
+          <strong className="num">{product.stock === null ? 'Sin dato' : `${formatQuantity(product.stock)}${NBSP}${product.unit.symbol.replace(/ /g, NBSP)}`}</strong>
+        </div>
+        <ProductImage product={product} size="lg" />
+      </div>
       <dl className={styles.list}>
         {name.length > 60 ? (
           <div className={styles.wide}>
@@ -35,10 +44,6 @@ function DetailBody({ product }: { product: InventoryItem }) {
             <dd>{name}</dd>
           </div>
         ) : null}
-        <div>
-          <dt>Stock</dt>
-          <dd className="num">{product.stock === null ? 'Sin dato' : `${formatQuantity(product.stock)}${NBSP}${product.unit.symbol.replace(/ /g, NBSP)}`}</dd>
-        </div>
         <div>
           <dt>Precio de venta</dt>
           <dd className="num">{product.salePrice === null ? 'Sin precio' : formatMoney(product.salePrice)}</dd>
@@ -48,19 +53,8 @@ function DetailBody({ product }: { product: InventoryItem }) {
           <dd className="num">{product.purchasePrice === null ? 'Sin precio' : formatMoney(product.purchasePrice)}</dd>
         </div>
         <div>
-          <dt>Referencia de demostración</dt>
-          <dd className="num">{product.referenceLevel === null ? 'Sin dato' : `${formatQuantity(product.referenceLevel)}${NBSP}${product.unit.symbol.replace(/ /g, NBSP)}`}</dd>
-        </div>
-        <div>
-          <dt>Actualizado</dt>
-          <dd className="num">
-            {product.updatedAt === null ? 'Sin fecha' : formatWallDate(product.updatedAt)}
-            {future ? (
-              <Badge tone="warning" className={styles.future}>
-                Fecha futura · Revisar
-              </Badge>
-            ) : null}
-          </dd>
+          <dt>Último movimiento</dt>
+          <dd className="num">{product.updatedAt === null ? 'Ninguno' : formatDateTime(product.updatedAt)}</dd>
         </div>
         <div>
           <dt>Categoría</dt>
@@ -70,45 +64,42 @@ function DetailBody({ product }: { product: InventoryItem }) {
           <dt>Marca</dt>
           <dd>{product.brand ?? 'Sin marca'}</dd>
         </div>
+        <div>
+          <dt>Presentación</dt>
+          <dd>{product.presentation ?? 'No indicada'}</dd>
+        </div>
+        <div>
+          <dt>Se cuenta por</dt>
+          <dd>{product.unit.name}</dd>
+        </div>
         <div className={styles.wide}>
           <dt>Proveedor</dt>
           <dd>{product.supplier?.name ?? 'Sin proveedor'}</dd>
         </div>
       </dl>
-      <p className={styles.note}>El estado se calcula con un umbral ficticio, solo para esta demostración. Los precios y las categorías también son de demostración.</p>
+      <RecentMovements productId={product.id} />
     </>
   )
 }
 
 function DetailActions({ product }: { product: InventoryItem }) {
-  const { notify } = useToast()
-  const demo = (what: string) => {
-    notify({ title: `Demostración: ${what} · ${product.code}`, description: 'Acción provisional: no modifica datos.' })
-  }
+  const actions = useProductActions(product)
   return (
     <>
-      <Button
-        onClick={() => {
-          demo('añadir a pedido')
-        }}
-      >
-        Añadir a pedido
-      </Button>
-      <Button
-        onClick={() => {
-          demo('editar producto')
-        }}
-      >
-        Editar producto
-      </Button>
-      <Button
-        variant="danger"
-        onClick={() => {
-          demo('desactivar producto')
-        }}
-      >
-        Desactivar producto
-      </Button>
+      {actions.receive ? (
+        <Button variant="primary" onClick={actions.receive}>
+          Registrar entrada
+        </Button>
+      ) : null}
+      {actions.suggestion ? <Button onClick={actions.suggestion.run}>{actions.suggestion.label}</Button> : null}
+      {actions.edit && actions.deactivate ? (
+        <div className={styles.secondaryActions}>
+          <Button onClick={actions.edit}>Editar producto</Button>
+          <Button variant="danger" onClick={actions.deactivate}>
+            Desactivar producto
+          </Button>
+        </div>
+      ) : null}
     </>
   )
 }
@@ -169,7 +160,7 @@ export function DetailPanel({ product, position, total, mode, onPrevious, onNext
       >
         <div className={styles.sheetStack}>
           {navigation}
-          {state === null ? <InconsistentStockNote /> : <StockStateBadge state={state} />}
+          <StockStateBadge state={state} />
           <DetailBody product={product} />
         </div>
       </Dialog>
@@ -184,7 +175,7 @@ export function DetailPanel({ product, position, total, mode, onPrevious, onNext
           <h2 id="detail-title" className={styles.title}>
             {name}
           </h2>
-          <div className={styles.state}>{state === null ? <InconsistentStockNote /> : <StockStateBadge state={state} />}</div>
+          <div className={styles.state}><StockStateBadge state={state} /></div>
         </div>
         <div className={styles.headerButtons}>
           {navigation}

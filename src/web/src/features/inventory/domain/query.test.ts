@@ -4,8 +4,8 @@ import { makeItem } from './testing'
 
 const sugar = makeItem({ id: 1, name: 'Azúcar   rubia\nHuerta Sol', stock: '20', code: 'DEMO-AZU-0001' })
 const aji = makeItem({ id: 2, name: 'AJÍ PANCA ÑAÑA', stock: '0', supplier: null, category: { id: 2, name: 'Condimentos' } })
-const tea = makeItem({ id: 3, name: 'Té', stock: '-3', supplier: { id: 2, name: 'Comercial Demo Andina' } })
-const unknown = makeItem({ id: 4, name: 'Sin dato', stock: null, referenceLevel: null, category: null })
+const tea = makeItem({ id: 3, name: 'Té', stock: '7', supplier: { id: 2, name: 'Comercial Demo Andina', leadTimeDays: 3, isActive: true } })
+const unknown = makeItem({ id: 4, name: 'Sin dato', stock: null, category: null })
 const all = [sugar, aji, tea, unknown]
 
 describe('búsqueda', () => {
@@ -30,11 +30,11 @@ describe('búsqueda', () => {
 })
 
 describe('filtros', () => {
-  it('el filtro «Agotado» excluye los negativos; los conteos no incluyen inconsistentes', () => {
+  it('el filtro «Agotado» excluye los productos sin dato', () => {
     const out = filterItems(all, { ...EMPTY_FILTERS, states: new Set(['out']) })
     expect(out.map((item) => item.id)).toEqual([2])
     const counts = countByState(all)
-    expect(counts).toEqual({ 'in-stock': 1, low: 0, out: 1, unknown: 1, inconsistent: 1 })
+    expect(counts).toEqual({ 'in-stock': 2, out: 1, unknown: 1 })
   })
 
   it('combina búsqueda, proveedor y categoría', () => {
@@ -64,7 +64,7 @@ describe('orden', () => {
   const big = makeItem({ id: 1, stock: '999999999999999.999' })
   const nearBig = makeItem({ id: 2, stock: '999999999999999.998' })
   const none = makeItem({ id: 3, stock: null })
-  const lowest = makeItem({ id: 4, stock: '-999999999999999.999' })
+  const lowest = makeItem({ id: 4, stock: '0' })
   const items = [big, none, lowest, nearBig]
 
   it('ordena exactamente por stock y deja los nulos al final en ambas direcciones', () => {
@@ -96,9 +96,9 @@ describe('orden', () => {
     expect(a.name).toBe('  zeta  ')
   })
 
-  it('ordena por estado con los inconsistentes al final', () => {
+  it('ordena por estado: en stock, agotado y sin dato', () => {
     const states = [tea, unknown, aji, sugar]
-    expect(sortItems(states, 'state', 'asc').map((item) => item.id)).toEqual([1, 2, 4, 3])
+    expect(sortItems(states, 'state', 'asc').map((item) => item.id)).toEqual([1, 3, 2, 4])
   })
 
   it('no modifica el arreglo de entrada', () => {

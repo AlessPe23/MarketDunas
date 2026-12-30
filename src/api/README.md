@@ -1,8 +1,8 @@
 # MarketDunas · Backend
 
-API de ASP.NET Core (.NET 10), Entity Framework Core 10 y SQL Server. Un solo proyecto dividido en módulos.
+API de ASP.NET Core (.NET 10), Entity Framework Core 10 y SQL Server. Un solo proyecto dividido en módulos: `Access`, `Catalog`, `CatalogImport`, `Inventory`, `Forecasting`, `Suggestions` y `Dashboard`.
 
-**Estado: primera fase.** Catálogo de productos funcional y persistencia inicial de usuarios y roles. **No hay inicio de sesión ni permisos**, por lo que la API solo arranca en desarrollo o pruebas y solo acepta conexiones del mismo equipo (`Infrastructure/Security/LocalDevelopmentOnly.cs`).
+SQL Server es la única fuente de datos de la aplicación. La API solo arranca en desarrollo o pruebas y solo acepta conexiones del mismo equipo (`Infrastructure/Security/LocalDevelopmentOnly.cs`) mientras no se definan los perfiles de acceso (D9) y el alojamiento con HTTPS (D17).
 
 ## Preparación
 
@@ -15,9 +15,20 @@ dotnet ef database update --project MarketDunas.Api
 dotnet run --project MarketDunas.Api
 ```
 
-La API queda en `http://localhost:5080`. `npm run dev` en `src/web` reenvía `/api` a esa dirección. `TrustServerCertificate` es aceptable solo contra la instancia local.
+La API queda en `http://localhost:5080` y `npm run dev`, en `src/web`, le reenvía `/api`. `TrustServerCertificate` es aceptable solo contra la instancia local.
 
-La base se crea vacía. Para registrar productos hace falta al menos una unidad de medida, y todavía no hay rutas para crearlas. `scripts/demo-reference-data.sql` agrega, solo si se ejecuta a mano, unidades, categorías y proveedores **ficticios**.
+La base se crea con seis unidades de medida (`und`, `kg`, `l`, `paq`, `caja`, `doc`) y sin productos ni cuentas. La primera cuenta se crea en el navegador al abrir la aplicación; no existe ninguna cuenta ni contraseña predeterminada.
+
+## Migraciones
+
+| Migración | Tablas |
+|---|---|
+| `InitialAccess` | `User`, `Role`, `UserRole` |
+| `InitialCatalog` | `Category`, `Supplier`, `UnitOfMeasure`, `Product` |
+| `AccessPermissionsAndPresentation` | `RolePermission`; columna `Product.Presentation`; unidades iniciales |
+| `InventoryReceipts` | `GoodsReceipt`, `GoodsReceiptLine`, `StockBalance`, `StockMovement` |
+| `ForecastStorage` | `ForecastRun`, `DemandForecast`, `ForecastMetric` |
+| `PurchaseSuggestions` | `SuggestionRequest`, `PurchaseSuggestion`, `SuggestionDecision` |
 
 ## Pruebas
 
@@ -29,41 +40,82 @@ Las de integración crean una base `MarketDunas_Test_<identificador>` en `localh
 
 ## Contrato (`/api/v1`)
 
-| Método y ruta | Uso |
-|---|---|
-| `GET /inventory/catalog` | Productos activos con la forma que lee `parseInventoryCatalog` en el frontend |
-| `GET /products` | Lista paginada: `page`, `pageSize` (1 a 200), `sort` (`name`, `-name`, `code`, `-code`), `search`, `categoryId`, `supplierId`, `isActive` |
-| `GET /products/{id}` | Un producto |
-| `POST /products` | Registrar |
-| `PUT /products/{id}` | Reemplazar los datos; exige `version` |
-| `POST /products/{id}/deactivate` y `/activate` | Desactivar sin borrar y reactivar; exigen `{ "version": "…" }` |
-| `GET /categories`, `GET /suppliers`, `GET /units` | Listas de apoyo |
+Todas las rutas exigen sesión, salvo las de entrada. Las operaciones que modifican datos exigen además la cabecera `X-MarketDunas` y, según el caso, un permiso.
 
-```json
-{
-  "code": "DEMO-001", "name": "Producto Demo", "brand": null, "categoryId": null,
-  "unitCode": "und", "supplierId": null, "purchasePrice": "2.00", "salePrice": "2.50"
-}
+| Método y ruta | Uso | Permiso |
+|---|---|---|
+| `GET /auth/session`, `POST /auth/setup`, `POST /auth/login` | Estado de la sesión, primera cuenta (solo si no hay ninguna) e inicio de sesión | Público |
+| `POST /auth/logout`, `POST /auth/password` | Cerrar sesión y cambiar la contraseña propia | Sesión |
+| `GET, POST /users`, `PUT /users/{id}`, `POST /users/{id}/password` | Cuentas | `access.manage` |
+| `GET, POST /roles`, `PUT /roles/{id}`, `GET /permissions` | Roles y permisos | `access.manage` |
+| `GET /inventory/catalog?includeInactive=` | Catálogo con existencias, para las pantallas | Sesión |
+| `GET /products`, `GET /products/{id}` | Lista paginada con filtros y un producto | Sesión |
+| `POST /products`, `PUT /products/{id}`, `POST /products/{id}/activate`, `…/deactivate` | Mantener productos; las tres últimas exigen `version` | `catalog.manage` |
+| `GET, POST /categories`, `/suppliers`, `/units`; `PUT …/{id}` | Datos de apoyo | `catalog.manage` para modificar |
+| `POST /catalog-imports/preview`, `POST /catalog-imports?fileHash=` | Revisar un Excel y registrarlo | `catalog.import` |
+| `GET /goods-receipts`, `GET /stock-movements?productId=` | Entradas e historial | Sesión |
+| `POST /goods-receipts` | Registrar mercadería recibida | `inventory.receive` |
+| `GET /forecasts/status` | Estado del motor predictivo | Sesión |
+| `GET /purchase-suggestions?decided=` | Sugerencias y decisiones | Sesión |
+| `POST /purchase-suggestions/requests`, `POST /purchase-suggestions/{id}/decision` | Solicitar y decidir | `suggestions.manage` |
+| `GET /dashboard` | Indicadores calculados en SQL Server | Sesión |
+
+- Importes y cantidades son texto decimal (2 y 3 decimales). Un número JSON o más decimales se rechazan; nunca se redondea.
+- Los campos desconocidos se rechazan. Los errores usan `ProblemDetails` con `code` estable y, si corresponde, `errors` por campo.
+- `clientRequestId` hace que repetir una entrada o una solicitud no la duplique.
+
+## Existencias
+
+Una existencia solo cambia con un movimiento que tiene origen. Hoy el único es la recepción: entrada, líneas, movimientos y saldos se guardan en una transacción. La base impide saldos negativos. Un producto sin movimientos no tiene saldo («Sin dato», distinto de cero).
+
+> **Criterio provisional.** La primera entrada de un producto parte de cero. Si ya había mercadería en el anaquel, el saldo quedará por debajo del real hasta que se defina la carga inicial (D11).
+
+## Importación del Excel
+
+Se hace desde **Catálogo → Importar desde Excel**. Primero se revisa sin guardar y después se confirma el mismo archivo (se compara su huella). No se importan existencias, costos ni márgenes. Un código ya registrado se conserva sin cambios. El archivo no se guarda en ninguna parte y **no debe copiarse al repositorio, que es público**.
+
+Se cuenta por `kg` lo que termina en «X KG» sin número; el resto, por `und`. Ampliar las unidades: **Catálogo → Unidades**, o `POST /units`. Un producto con movimientos ya no puede cambiar de unidad.
+
+## Conexión futura con Python
+
+El contrato es `Modules/Forecasting/ForecastContract.cs` (`IForecastProvider`). Los módulos solo dependen de él y no saben cómo se genera un pronóstico. La implementación actual, `StoredForecastProvider`, lee `ForecastRun`, `DemandForecast` y `ForecastMetric`; con esas tablas vacías responde `not_integrated` y ninguna pantalla muestra demanda ni cantidades.
+
+Sin decidir todavía entre las dos opciones (D4):
+
+- **Por lote:** el proceso de Python escribe una corrida completa en esas tablas. No cambia nada más.
+- **Servicio (FastAPI):** se agrega otra implementación de `IForecastProvider` y se cambia su registro en `Modules/Suggestions/SuggestionEndpoints.cs`.
+
+En ambos casos, una corrida lleva nombre y versión del modelo, fecha de generación, producto, periodo, demanda estimada, estado y métricas. La cantidad sugerida seguirá vacía (`regla_pendiente`) hasta definir la regla (D16).
+
+## Respaldo y recuperación
+
+```powershell
+sqlcmd -S localhost -E -C -Q "BACKUP DATABASE MarketDunas_Dev TO DISK = N'MarketDunas_Dev.bak' WITH INIT, CHECKSUM"
+sqlcmd -S localhost -E -C -Q "RESTORE VERIFYONLY FROM DISK = N'MarketDunas_Dev.bak' WITH CHECKSUM"
 ```
 
-- Los importes son texto decimal con hasta 2 decimales. Un número JSON o más decimales se rechazan; nunca se redondea.
-- La respuesta agrega `id`, `isActive` y `version`. Los campos desconocidos se rechazan.
-- `stock` siempre llega vacío: no hay existencias registradas y la pantalla muestra «Sin dato», no cero.
-- Los errores usan `ProblemDetails` con `code` estable y, si corresponde, `errors` por campo:
+El archivo queda en la carpeta de respaldos predeterminada de la instancia. Para recuperar, con la API detenida:
 
-| HTTP | `code` |
-|---|---|
-| 400 | `invalid_request`, `invalid_product`, `invalid_query` |
-| 404 | `not_found`, `product_not_found` |
-| 409 | `product_code_exists`, `product_changed` |
-| 422 | `unknown_reference` |
+```powershell
+sqlcmd -S localhost -E -C -Q "ALTER DATABASE MarketDunas_Dev SET SINGLE_USER WITH ROLLBACK IMMEDIATE; RESTORE DATABASE MarketDunas_Dev FROM DISK = N'MarketDunas_Dev.bak' WITH REPLACE, CHECKSUM; ALTER DATABASE MarketDunas_Dev SET MULTI_USER"
+```
+
+`RESTORE … WITH REPLACE` sustituye todo lo registrado después del respaldo.
 
 ## Decisiones pendientes que limitan este código
 
-| ID | Qué falta | Efecto |
+| Módulo | Falta | Efecto |
 |---|---|---|
-| D8 | IGV, afectación y redondeo | `Product` no tiene `TaxCategoryCode` |
-| D9 | Usuarios, roles y permisos | Solo existen las tablas `User`, `Role` y `UserRole`, vacías. Sin cuentas predeterminadas ni inicio de sesión |
-| D11 | Carga inicial, ajustes y conteos | Sin tablas ni rutas de existencias |
+| Ventas y pagos | D8 | Sin tablas ni rutas. No hay cifras de ventas ni de rotación, y nada descuenta existencias |
+| Usuarios | D9 | Permisos disponibles, pero sin perfiles definitivos: solo existe «Administrador» |
+| Inventario | D11 | Sin ajustes, conteos ni carga inicial |
+| Peticiones no atendidas | D12 | Sin tabla ni rutas |
+| Vencimientos | D13 | Sin lotes ni fechas |
+| Comprobantes | D14 | Sin emisión |
+| Anulaciones y devoluciones | D19 | Sin rutas |
+| Caja | D20 | Sin tablas ni rutas |
+| Producto desactivado en una operación en curso | D21 | Hoy una entrada con un producto inactivo se rechaza |
+| Predicción | D3, D4, D15 | Contrato y tablas listos; sin modelo |
+| Cantidad sugerida | D16 | Nunca se calcula |
 
-Las longitudes de texto (`CatalogLimits`) y el rechazo de precios negativos son criterios técnicos, no reglas de negocio aprobadas.
+Las longitudes de texto y el rechazo de precios negativos son criterios técnicos, no reglas de negocio aprobadas.

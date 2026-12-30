@@ -1,17 +1,18 @@
-# Sistema de diseño «Duna» — versión 0.1 (fase 1)
+# Sistema de diseño «MarketDunas Premium Retail» — versión 0.2
 
-Sistema de diseño de MarketDunas. Estética editorial, funcional y sobria; pensado para una herramienta profesional de gestión de adquisiciones, no para una plantilla administrativa genérica.
+Sistema de diseño de MarketDunas. Identidad verde bosque con acentos lima, fondos claros, tarjetas blancas y títulos en Manrope. El verde marca la identidad (menú lateral, acción principal y cifra destacada) sin cubrir la pantalla. Reemplaza a «Duna» (versión 0.1).
 
 > **Estado:** primera versión, **no auditada**. Los contrastes están *calculados* a partir de los valores aprobados; no se declara cumplimiento de WCAG 2.2 AA (falta una auditoría real con lector de pantalla, teclado en varios navegadores y dispositivos táctiles).
 
 ## 1. Principios
 
-1. **Tokens semánticos, no colores sueltos.** Los componentes solo usan variables de `tokens/tokens.css` (`--color-*`, `--space-*`, …). Los primitivos (`--stone-*`, `--oasis-*`) existen únicamente para definir los semánticos.
+1. **Tokens semánticos, no colores sueltos.** Los componentes solo usan variables de `tokens/tokens.css` (`--color-*`, `--space-*`, …). Los primitivos (`--leaf-*`, `--forest-*`, `--lime-*`) existen únicamente para definir los semánticos.
 2. **Estado ≠ solo color.** Todo estado combina color + icono o texto (`Badge`, indicadores, advertencias).
 3. **Teclado y foco primero.** Foco visible con anillo doble en todos los controles; controles reales (`button`, `input`, `select`, `table`) antes que ARIA personalizado.
 4. **Datos tabulares estables.** Cifras tabulares (`.num`), decimales exactos (sin `Number`), cantidades y montos sin saltos de línea.
 5. **Movimiento mínimo.** Transiciones cortas con `transform`/`opacity`; `prefers-reduced-motion` desactiva el movimiento no esencial.
-6. **Sin dependencias visuales completas.** Solo se usan primitivas sin estilo (Radix) y un conjunto de iconos (Lucide).
+6. **Sin dependencias visuales completas.** Solo se usan primitivas sin estilo (Radix) y un conjunto de iconos (Lucide). Recharts dibuja los gráficos.
+7. **Cada cifra dice qué es.** Los rótulos describen el cálculo real («promedio de las últimas 4 semanas»), nunca se atribuye nada a la IA y el origen de los datos se explica en «Acerca de los datos».
 
 ## 2. Estructura
 
@@ -22,7 +23,7 @@ design-system/
   components/  un directorio por componente: Componente.tsx + Componente.module.css
   icons/       reexporta los iconos Lucide usados + BrandMark (marca provisional)
   gallery/     GalleryPage (ruta /sistema-de-diseno; enlace solo en `npm run dev`)
-  fonts.css    Geist y Geist Mono locales (@fontsource-variable)
+  fonts.css    Inter y Manrope locales (@fontsource-variable)
   index.css    punto de entrada de estilos globales · index.ts  punto de entrada de componentes
 ```
 
@@ -38,36 +39,36 @@ Se mantiene la estructura propuesta. Desviaciones: se añade `fonts.css`, `index
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--color-bg-app` | `#FAF8F4` | Fondo general |
-| `--color-bg-surface` | `#FFFFFF` | Superficies (tarjetas, paneles, tablas) |
-| `--color-text-primary` | `#1E1B17` | Texto principal |
-| `--color-text-secondary` | `#443E35` | Texto secundario |
-| `--color-text-muted` | `#5C554A` | Texto atenuado |
-| `--color-action-bg` / `-hover` / `-active` | `#0B7783` / `#0B5F69` / `#0D4C55` | Oasis: acción principal |
-| `--color-border-control` | `#8B8374` | Borde de controles |
-| `--color-success-*` | `#1A6633` sobre `#EEF8F0` | Éxito |
-| `--color-warning-*` | `#8F5500` sobre `#FFF7E6` | Advertencia |
-| `--color-danger-*` | `#9B2518` sobre `#FDEEEC` | Error / destructivo |
-| `--color-info-*` | `#234CA0` sobre `#EDF3FE` | Información |
-| `--chart-1…4` | `#0B7783` `#5B4BB7` `#B8741A` `#5C554A` | Gráficos (máx. 4 series) |
-
-Auxiliares: `--color-bg-subtle` (`#F3F0EA`), `--color-bg-hover` (`#F6F3EE`), `--color-bg-selected` (`#EAF8F8`), `--color-border-subtle` (`#E1DCD2`).
+| `--color-bg-app` | `#F5F7F3` | Fondo general |
+| `--color-bg-surface` | `#FFFFFF` | Tarjetas, paneles y tablas |
+| `--color-nav-bg` · `--color-text-brand` | `#173F35` | Menú lateral, títulos y cifra destacada |
+| `--color-action-bg` / `-hover` / `-active` | `#2F7D5B` / `#27694C` / `#1F5640` | Acción principal |
+| `--color-accent` | `#B5D66B` | Acento lima: marca, contador e icono activo del menú |
+| `--color-text-primary` | `#28332F` | Texto principal |
+| `--color-text-secondary` | `#43504A` | Texto secundario |
+| `--color-text-muted` | `#5C6A62` | Texto atenuado pequeño |
+| `--color-icon-muted` | `#718078` | Iconos secundarios. No llega a 4.5:1, por eso no se usa en texto pequeño |
+| `--color-border-subtle` · `-control` | `#E5EBE5` · `#84928A` | Bordes de tarjetas · de controles |
+| `--color-success-*` | `#1F6B46` sobre `#E8F4EC` | Éxito |
+| `--color-warning-*` | `#8A5406` sobre `#FDF3DF` | Advertencia |
+| `--color-danger-*` | `#A13427` sobre `#FBECEA` | Error o rechazo |
+| `--color-info-*` | `#4B569F` sobre `#EEF0FA` | Información, modificación y demanda creciente |
+| `--chart-1` · `--chart-2` | `#1F8258` · `#5B6BC0` | Series de gráficos (validadas para daltonismo). Lo estimado usa trama |
 
 #### Contrastes calculados (WCAG, relación de luminancia)
 
 | Par | Relación | Mínimo | Resultado |
 |---|---|---|---|
-| Texto principal / fondo app | 16.17 | 4.5 | cumple |
-| Texto secundario / fondo app | 9.97 | 4.5 | cumple |
-| Texto atenuado / fondo app · superficie · subtle · neutro | 6.94 · 7.36 · 6.47 · 5.97 | 4.5 | cumple |
-| Blanco / Oasis · hover · activo | 5.28 · 7.36 · 9.62 | 4.5 | cumple |
-| Oasis activo / Oasis-50 (fila seleccionada) | 8.84 | 4.5 | cumple |
-| Enlace Oasis hover / fondo app | 6.93 | 4.5 | cumple |
-| Borde de control `#8B8374` / superficie · fondo app | 3.75 · 3.54 | 3 (no textual) | cumple |
-| Foco Oasis `#0B7783` / fondo app | 4.97 | 3 (no textual) | cumple |
-| Éxito · advertencia · error · información / su fondo | 6.46 · 5.68 · 6.97 · 7.22 | 4.5 | cumple |
-| Gráfico Oasis · violeta · piedra / superficie | 5.28 · 6.70 · 7.36 | 3 (gráfico) | cumple |
-| **Gráfico ocre `#B8741A` / superficie** | **3.78** | 3 (gráfico) | cumple como marca gráfica; **no usar para texto** |
+| Texto principal / fondo · superficie | 12.14 · 13.09 | 4.5 | cumple |
+| Texto secundario `#43504A` / fondo | 7.84 | 4.5 | cumple |
+| Texto atenuado `#5C6A62` / fondo · superficie · neutro | 5.28 · 5.69 · 5.02 | 4.5 | cumple |
+| Referencia `#718078` / fondo (solo iconos, no texto pequeño) | 3.85 | 3 | cumple |
+| Blanco / acción · hover · activo | 4.99 · 6.54 · 8.52 | 4.5 | cumple |
+| Menú: texto · texto atenuado · lima / verde bosque | 8.44 · 5.82 · 7.11 | 4.5 | cumple |
+| Verde bosque / lima (contador) | 7.11 | 4.5 | cumple |
+| Borde de control / superficie · fondo | 3.25 · 3.02 | 3 | cumple |
+| Éxito · advertencia · error · información / su fondo | 5.72 · 5.69 · 6.02 · 5.90 | 4.5 | cumple |
+| Gráfico 1 · 2 / superficie | 4.78 · 4.87 | 3 | cumple |
 
 Estos valores se calcularon con la fórmula WCAG 2.x; no sustituyen una medición sobre pantallas reales ni una auditoría.
 
@@ -77,17 +78,17 @@ Los tokens oscuros existen en `[data-theme='dark']`, **sin conmutador y sin veri
 
 ### Tipografía
 
-- **Geist** (sans) y **Geist Mono** (códigos), SIL OFL 1.1, paquetes `@fontsource-variable/geist` y `…/geist-mono` 5.3.0. Se sirven desde el propio bundle (sin CDN). Los subconjuntos latinos incluyen los caracteres del español, el signo menos U+2212 y el espacio de no separación.
+- **Manrope** (títulos y cifras destacadas, `--font-display`) e **Inter** (textos, `--font-sans`), SIL OFL 1.1, paquetes `@fontsource-variable/manrope` y `…/inter`. Se sirven desde el propio bundle (sin CDN). `--font-mono` usa la fuente monoespaciada del sistema.
 - El CSS de `@fontsource` declara todos los subconjuntos con `unicode-range`: el navegador solo descarga los necesarios (latino); los demás figuran en `dist/` pero no se solicitan.
-- Escala (rem): `--text-xs` 12 · `--text-sm` 13 (datos de tabla) · `--text-md` 14 (cuerpo) · `--text-lg` 16 · `--text-xl` 20 (título de página). Pesos: 400, 500, 600 (fuente variable: sin saltos entre pesos).
-- Cifras tabulares: clase `.num`. Los títulos no superan 20 px.
+- Escala (rem): `--text-xs` 12 · `--text-sm` 13 (datos de tabla) · `--text-md` 14 (cuerpo) · `--text-lg` 16 · `--text-xl` 20 · `--text-2xl` 26 (título de página) · `--text-3xl` 32 (cifra principal). Pesos: 400, 500, 600, 700.
+- Cifras tabulares: clase `.num`.
 
 ### Espaciado, radios, bordes, elevación, capas
 
 - Espaciado base 4 px: `--space-1` 4 · `2` 8 · `3` 12 · `4` 16 · `5` 20 · `6` 24 · `8` 32 · `10` 40 · `12` 48 · `16` 64.
-- Radios: `--radius-xs` 4 · `sm` 6 · `md` 8 · `lg` 12 · `full`.
+- Radios: `--radius-xs` 6 · `sm` 10 · `md` 16 · `lg` 20 · `full`.
 - Bordes: `--border-width` 1 px; colores `--color-border-subtle | strong | control | focus`.
-- Elevación: `--shadow-popover`, `--shadow-dialog`, `--shadow-toast`.
+- Elevación: `--shadow-card`, `--shadow-popover`, `--shadow-dialog`, `--shadow-toast`.
 - z-index: `sticky` 10 · `sidebar` 20 · `overlay` 40 · `dialog` 50 · `popover` 60 · `toast` 70 · `tooltip` 80.
 
 ### Breakpoints
@@ -96,12 +97,12 @@ Las consultas CSS no admiten variables; los valores se repiten en rem y en `toke
 
 | Nombre | Valor | Efecto |
 |---|---|---|
-| compact | 768 px | Debajo: sin menú ⋮ en filas (acciones en el panel de detalle) y navegación en cajón |
-| sidebarExpanded | 1100 px | Desde aquí barra lateral expandida (232 px); debajo, contraída (56 px) |
+| compact | 768 px | Debajo: listas compactas en lugar de columnas (inventario, catálogo, historial), sin menú ⋮ en filas (acciones en el panel de detalle) y navegación en cajón |
+| sidebarExpanded | 1100 px | Desde aquí barra lateral expandida (248 px); debajo, contraída (72 px) |
 | detailDocked | 1440 px | Desde aquí el detalle se acopla a la tabla; debajo es hoja modal |
-| (tarjeta de estados) | 480 px · 720 px | 2×2 por debajo de 720 px; etiqueta sobre cifra por debajo de 480 px |
+| (tarjeta de estados) | 576 px | Tres columnas; debajo, la etiqueta va sobre la cifra |
 
-Dimensiones de aplicación: sidebar 232/56 px, cabecera 48 px, contenido máx. 1440 px, márgenes 24 px (<768) / 32 px (≥768). Con puntero grueso (`pointer: coarse`) `--control-h` pasa de 32 a 40 px y `--row-h` de 44 a 52 px.
+Dimensiones de aplicación: sidebar 248/72 px, cabecera 60 px, contenido máx. 1440 px, márgenes 24 px (<768) / 32 px (≥768). Con puntero grueso (`pointer: coarse`) `--control-h` pasa de 38 a 44 px y `--row-h` de 56 a 60 px.
 
 ### Movimiento
 
@@ -109,7 +110,7 @@ Curvas `--ease-out` y `--ease-drawer`; duraciones 120–250 ms. Solo `transform`
 
 ### Foco visible
 
-`:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring) }`: anillo doble (2 px de separación + 2 px Oasis). El contorno transparente se hace visible en modo de colores forzados (Windows alto contraste).
+`:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring) }`: anillo doble (2 px de separación + 2 px del verde principal). El contorno transparente se hace visible en modo de colores forzados (Windows alto contraste).
 
 ## 4. Componentes
 
@@ -123,11 +124,20 @@ Curvas `--ease-out` y `--ease-drawer`; duraciones 120–250 ms. Solo `transform`
 | `Checkbox` | `label` · `showLabel` · `indeterminate` | Objetivo táctil ≥ `--control-h` |
 | `Badge` | `tone` success/warning/danger/info/neutral · `icon` | Icono recomendado |
 | `Tooltip` / `TooltipProvider` | `content` · `side` | Radix Tooltip; solo texto complementario |
-| `Dialog` | `open` · `onOpenChange` · `title` · `variant` modal/sheet/drawer · `footer` · `returnFocus` | Radix Dialog: foco atrapado, Escape, devolución de foco (al elemento enfocado al abrir o al que indique `returnFocus`); el cuerpo desplazable es enfocable |
+| `Dialog` | `open` · `onOpenChange` · `title` · `variant` modal/sheet/drawer · `wide` · `footer` · `returnFocus` | Radix Dialog: foco atrapado, Escape, devolución de foco (al elemento enfocado al abrir o al que indique `returnFocus`); el cuerpo desplazable es enfocable |
 | `DropdownMenu` (+ `Item`, `Separator`) | `trigger` · `label` · `align` · `onCloseAutoFocus` | Radix, **no modal**: flechas, Inicio/Fin, Escape |
 | `Popover` | `trigger` · `label` | Radix; contenido interactivo no modal |
 | `ToastProvider` / `useToast` | `notify({ title, description })` | Radix Toast; anuncio educado |
 | `Skeleton` | `width` · `height` | Decorativo (`aria-hidden`) |
+| `Card` | `title` · `description` · `action` · `flush` | Superficie común de todas las vistas |
+| `PageHeader` | `title` · `description` · `actions` | Encabezado de página (`h1`) |
+| `StatCard` | etiqueta · valor · detalle · icono | Indicador; una sola destacada por vista |
+| `Segmented` | `label` · `value` · `options` (icono, conteo) | Cambio de vista o filtro excluyente |
+| `DataTable` | `caption` + filas | Tabla base; clase `end` para cifras |
+| `Pager` | `label` · `pageSizes` | Paginación compartida |
+| `Textarea` | igual que `Input` | |
+| `StockBar` · `Meter` | segmentos · valor | Composición de existencias · cobertura |
+| `ChartFrame` · `ChartTooltip` | leyenda · tabla alternativa | Todo gráfico ofrece «Ver en tabla» |
 | `EmptyState` · `ErrorState` · `LoadingState` | título · descripción · acción | `ErrorState` usa `role="alert"`; `LoadingState` `role="status"` |
 
 La galería (`/sistema-de-diseno`) muestra todos con sus estados.
@@ -160,4 +170,3 @@ La galería (`/sistema-de-diseno`) muestra todos con sus estados.
 - Contraste del tema oscuro y su conmutador.
 - Firefox y Safari (`overflow-y: clip` junto a `overflow-x: auto`: si se trata como `hidden`, la cabecera de la tabla deja de ser fija, sin perder contenido).
 - Marca definitiva (la actual es provisional).
-- Componentes futuros (tabs, tabla genérica reutilizable, formularios complejos) no se anticipan hasta que haya una necesidad real.

@@ -23,7 +23,7 @@ export function InventoryToolbar({ query, supplier, suppliers, categories, categ
       <SearchInput
         className={styles.search}
         label="Buscar productos"
-        placeholder="Buscar por nombre, código o proveedor"
+        placeholder="Buscar por nombre, marca, código o proveedor"
         value={query}
         disabled={disabled}
         onChange={(event) => {

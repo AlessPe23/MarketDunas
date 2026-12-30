@@ -18,8 +18,11 @@ public static class ApiProblems
             var (code, title) = problem.Status switch
             {
                 StatusCodes.Status400BadRequest => ("invalid_request", "La solicitud no tiene el formato esperado."),
+                StatusCodes.Status401Unauthorized => ("not_authenticated", "Inicia sesión para continuar."),
+                StatusCodes.Status403Forbidden => ("not_allowed", "Tu cuenta no tiene permiso para esta operación."),
                 StatusCodes.Status404NotFound => ("not_found", "El recurso no existe."),
                 StatusCodes.Status405MethodNotAllowed => ("method_not_allowed", "La operación no está permitida en esta ruta."),
+                StatusCodes.Status413PayloadTooLarge => ("payload_too_large", "El contenido supera el tamaño permitido."),
                 StatusCodes.Status415UnsupportedMediaType => ("unsupported_media_type", "El contenido debe enviarse como JSON."),
                 >= 500 => ("internal_error", "Ocurrió un error interno."),
                 _ => ("request_failed", "No se pudo procesar la solicitud."),

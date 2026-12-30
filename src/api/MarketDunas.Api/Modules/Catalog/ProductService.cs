@@ -1,17 +1,13 @@
 using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketDunas.Api.Modules.Catalog;
 
-/// <summary>Resultado de una escritura: el producto guardado o el problema que lo impidió.</summary>
-public sealed record ProductResult(Product? Product, ProblemHttpResult? Problem);
-
 public sealed class ProductService(MarketDunasDbContext db)
 {
-    public async Task<ProductResult> CreateAsync(ProductRequest request, CancellationToken cancellationToken)
+    public async Task<Outcome<Product>> CreateAsync(ProductRequest request, CancellationToken cancellationToken)
     {
         var errors = ProductInput.Validate(request, out var input);
         if (request.Version is not null)
@@ -27,7 +23,7 @@ public sealed class ProductService(MarketDunasDbContext db)
         var (resolved, problem) = await ResolveReferencesAsync(input, cancellationToken);
         if (resolved is null)
         {
-            return new ProductResult(null, problem);
+            return problem!;
         }
 
         var product = new Product { Code = resolved.Code, Name = resolved.Name, UnitCode = resolved.UnitCode };
@@ -36,7 +32,7 @@ public sealed class ProductService(MarketDunasDbContext db)
         return await SaveAsync(product, cancellationToken);
     }
 
-    public async Task<ProductResult> UpdateAsync(int id, ProductRequest request, CancellationToken cancellationToken)
+    public async Task<Outcome<Product>> UpdateAsync(int id, ProductRequest request, CancellationToken cancellationToken)
     {
         var errors = ProductInput.Validate(request, out var input);
         var version = ReadVersion(request.Version, errors);
@@ -48,22 +44,29 @@ public sealed class ProductService(MarketDunasDbContext db)
         var (product, notEditable) = await FindForEditAsync(id, version, cancellationToken);
         if (product is null)
         {
-            return new ProductResult(null, notEditable);
+            return notEditable!;
         }
 
         var (resolved, problem) = await ResolveReferencesAsync(input, cancellationToken);
         if (resolved is null)
         {
-            return new ProductResult(null, problem);
+            return problem!;
+        }
+
+        // Las cantidades del historial están en la unidad vigente: cambiarla alteraría su significado.
+        if (product.UnitCode != resolved.UnitCode && await db.StockMovements.AnyAsync(movement => movement.ProductId == id, cancellationToken))
+        {
+            return ApiProblems.Create(
+                StatusCodes.Status409Conflict, "product_unit_locked", "El producto ya tiene movimientos: su unidad de medida no se puede cambiar.");
         }
 
         resolved.ApplyTo(product);
         return await SaveAsync(product, cancellationToken);
     }
 
-    public async Task<ProductResult> SetActiveAsync(int id, ProductVersionRequest request, bool isActive, CancellationToken cancellationToken)
+    public async Task<Outcome<Product>> SetActiveAsync(int id, ProductVersionRequest request, bool isActive, CancellationToken cancellationToken)
     {
-        var errors = new Dictionary<string, string>();
+        var errors = new FieldErrors();
         var version = ReadVersion(request.Version, errors);
         if (errors.Count > 0)
         {
@@ -73,7 +76,7 @@ public sealed class ProductService(MarketDunasDbContext db)
         var (product, problem) = await FindForEditAsync(id, version, cancellationToken);
         if (product is null)
         {
-            return new ProductResult(null, problem);
+            return problem!;
         }
 
         product.IsActive = isActive;
@@ -121,26 +124,24 @@ public sealed class ProductService(MarketDunasDbContext db)
             : (input with { UnitCode = unitCode }, null);
     }
 
-    private async Task<ProductResult> SaveAsync(Product product, CancellationToken cancellationToken)
+    private async Task<Outcome<Product>> SaveAsync(Product product, CancellationToken cancellationToken)
     {
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            return new ProductResult(product, null);
+            return product;
         }
         catch (DbUpdateConcurrencyException)
         {
-            return new ProductResult(null, Changed());
+            return Changed();
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql
-            && sql.Message.Contains(ProductConfiguration.UniqueCodeIndex, StringComparison.Ordinal))
+        catch (DbUpdateException exception) when (exception.IsDuplicate(ProductConfiguration.UniqueCodeIndex))
         {
-            return new ProductResult(null, ApiProblems.Create(
-                StatusCodes.Status409Conflict, "product_code_exists", "Ya existe un producto con ese código."));
+            return ApiProblems.Create(StatusCodes.Status409Conflict, "product_code_exists", "Ya existe un producto con ese código.");
         }
     }
 
-    private static byte[] ReadVersion(string? text, Dictionary<string, string> errors)
+    private static byte[] ReadVersion(string? text, FieldErrors errors)
     {
         if (!ProductInput.TryParseVersion(text, out var version))
         {
@@ -150,8 +151,7 @@ public sealed class ProductService(MarketDunasDbContext db)
         return version;
     }
 
-    private static ProductResult Invalid(Dictionary<string, string> errors) =>
-        new(null, ApiProblems.Create(StatusCodes.Status400BadRequest, "invalid_product", "Hay datos del producto que corregir.", errors));
+    private static ProblemHttpResult Invalid(FieldErrors errors) => errors.ToProblem("invalid_product", "Hay datos del producto que corregir.");
 
     private static ProblemHttpResult Changed() =>
         ApiProblems.Create(StatusCodes.Status409Conflict, "product_changed", "El producto cambió después de consultarlo. Vuelve a cargarlo.");

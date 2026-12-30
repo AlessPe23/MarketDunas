@@ -11,13 +11,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: var(--radius-full);
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: var(--radius-md);
   }
   .icon {
-    background: var(--color-neutral-bg);
-    color: var(--color-neutral-fg);
+    background: var(--color-bg-selected);
+    color: var(--color-action-bg-hover);
   }
   .iconDanger {
     background: var(--color-danger-bg);

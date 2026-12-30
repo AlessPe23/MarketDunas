@@ -115,3 +115,25 @@ export function decimalPlaces(value: DecimalString): number {
 export function compareDecimal(a: DecimalString | null | undefined, b: DecimalString | null | undefined, scale: number): number {
   return compareScaled(toScaled(a, scale), toScaled(b, scale))
 }
+
+/** Convierte un entero escalado (valor × 10^scale) a cadena decimal sin ceros finales. Inverso de `toScaled`. */
+export function fromScaled(value: bigint, scale: number): DecimalString {
+  const digits = (value < 0n ? -value : value).toString().padStart(scale + 1, '0')
+  const fraction = scale > 0 ? digits.slice(-scale).replace(/0+$/, '') : ''
+  return `${value < 0n ? '-' : ''}${scale > 0 ? digits.slice(0, -scale) : digits}${fraction ? `.${fraction}` : ''}`
+}
+
+/** Importe exacto `cantidad × precio` (escalas 3 y 2), redondeado a céntimos. Devuelve null si algún valor falta o no es válido. */
+export function lineAmount(quantity: DecimalString | null, price: DecimalString | null): DecimalString | null {
+  const units = toScaled(quantity, 3)
+  const cents = toScaled(price, 2)
+  if (units === null || cents === null) return null
+  return fromScaled(toScaled(fromScaled(units * cents, 5), 2) ?? 0n, 2)
+}
+
+/** Resta exacta `a − b` con la escala indicada. Devuelve null si alguno no es un decimal válido. */
+export function subtractDecimal(a: DecimalString, b: DecimalString, scale: number): DecimalString | null {
+  const left = toScaled(a, scale)
+  const right = toScaled(b, scale)
+  return left === null || right === null ? null : fromScaled(left - right, scale)
+}

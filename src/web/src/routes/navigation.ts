@@ -1,4 +1,5 @@
-import { BarChart3, Box, Clipboard, Palette, Repeat } from '@/design-system/icons'
+import type { Permission } from '@/features/session/session'
+import { BarChart3, Boxes, ClipboardCheck, History, LayoutDashboard, Palette, Repeat, ShoppingBasket, Tags, Truck, Users } from '@/design-system/icons'
 import type { ComponentType } from 'react'
 
 export interface NavItem {
@@ -6,22 +7,53 @@ export interface NavItem {
   label: string
   path: string
   icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>
-  /** `implemented`: pantalla disponible. `provisional`: marcador de posición que no aparenta funcionalidad terminada. */
-  status: 'implemented' | 'provisional'
+  /** Solo se muestra a las cuentas con este permiso. */
+  permission?: Permission
+}
+
+export interface NavGroup {
+  label: string
+  items: readonly NavItem[]
 }
 
 /**
- * Navegación principal. Solo «Inventario» tiene pantalla (de referencia, con datos sintéticos).
- * Las demás opciones son provisionales: sus nombres son marcadores y NO fijan el alcance funcional de la tesis.
+ * Navegación principal. «Pedidos» pasó a «Sugerencias de compra»: la aplicación no emite órdenes de compra.
+ * «Reposición» e «Indicadores» son vistas de consulta sobre los mismos datos y NO fijan el alcance funcional de la tesis.
  */
-export const NAV_ITEMS: readonly NavItem[] = [
-  { id: 'inventory', label: 'Inventario', path: '/inventario', icon: Box, status: 'implemented' },
-  { id: 'replenishment', label: 'Reposición', path: '/reposicion', icon: Repeat, status: 'provisional' },
-  { id: 'orders', label: 'Pedidos', path: '/pedidos', icon: Clipboard, status: 'provisional' },
-  { id: 'indicators', label: 'Indicadores', path: '/indicadores', icon: BarChart3, status: 'provisional' },
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    label: 'Operación',
+    items: [
+      { id: 'dashboard', label: 'Panel general', path: '/', icon: LayoutDashboard },
+      { id: 'inventory', label: 'Inventario', path: '/inventario', icon: Boxes },
+      { id: 'receipts', label: 'Entradas', path: '/entradas', icon: Truck },
+      { id: 'movements', label: 'Movimientos', path: '/movimientos', icon: History },
+      { id: 'catalog', label: 'Catálogo', path: '/catalogo', icon: Tags },
+    ],
+  },
+  {
+    label: 'Compras',
+    items: [
+      { id: 'suggestions', label: 'Sugerencias', path: '/sugerencias', icon: ShoppingBasket },
+      { id: 'evaluation', label: 'Evaluación', path: '/evaluacion', icon: ClipboardCheck },
+    ],
+  },
+  {
+    label: 'Seguimiento',
+    items: [
+      { id: 'replenishment', label: 'Reposición', path: '/reposicion', icon: Repeat },
+      { id: 'indicators', label: 'Indicadores', path: '/indicadores', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'Administración',
+    items: [{ id: 'access', label: 'Accesos', path: '/accesos', icon: Users, permission: 'access.manage' }],
+  },
 ]
+
+export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items)
 
 export const DESIGN_SYSTEM_PATH = '/sistema-de-diseno'
 
 /** Entrada de desarrollo (galería del sistema de diseño); solo se muestra en `npm run dev`. */
-export const DESIGN_SYSTEM_ITEM: NavItem = { id: 'design', label: 'Sistema de diseño', path: DESIGN_SYSTEM_PATH, icon: Palette, status: 'implemented' }
+export const DESIGN_SYSTEM_ITEM: NavItem = { id: 'design', label: 'Sistema de diseño', path: DESIGN_SYSTEM_PATH, icon: Palette }

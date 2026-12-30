@@ -7,6 +7,7 @@ public sealed record ProductRequest(
     string? Code,
     string? Name,
     string? Brand,
+    string? Presentation,
     int? CategoryId,
     string? UnitCode,
     int? SupplierId,
@@ -21,6 +22,7 @@ public sealed record ProductResponse(
     string Code,
     string Name,
     string? Brand,
+    string? Presentation,
     int? CategoryId,
     string UnitCode,
     int? SupplierId,
@@ -30,7 +32,7 @@ public sealed record ProductResponse(
     string Version)
 {
     public static ProductResponse From(Product product) => new(
-        product.Id, product.Code, product.Name, product.Brand, product.CategoryId, product.UnitCode, product.SupplierId,
+        product.Id, product.Code, product.Name, product.Brand, product.Presentation, product.CategoryId, product.UnitCode, product.SupplierId,
         Money.Format(product.PurchasePrice), Money.Format(product.SalePrice), product.IsActive, Convert.ToBase64String(product.Version));
 }
 
@@ -46,22 +48,16 @@ public sealed record UnitResponse(string Code, string Name, string Symbol, bool 
 public sealed record InventoryCatalogResponse(
     IReadOnlyList<UnitResponse> Units,
     IReadOnlyList<CategoryResponse> Categories,
-    IReadOnlyList<CatalogSupplierResponse> Suppliers,
-    IReadOnlyList<CatalogProductResponse> Products,
+    IReadOnlyList<SupplierResponse> Suppliers,
+    IReadOnlyList<ProductResponse> Products,
     IReadOnlyList<CatalogStockResponse> Stock);
 
-public sealed record CatalogSupplierResponse(int Id, string Name);
+/// <summary>Existencia de un producto con movimientos. Un producto que no figura no tiene existencia registrada, que es distinto de cero.</summary>
+public sealed record CatalogStockResponse(int ProductId, string Quantity, DateTime UpdatedAt);
 
-public sealed record CatalogProductResponse(
-    int Id,
-    string Code,
-    string Name,
-    string? Brand,
-    int? CategoryId,
-    string UnitCode,
-    int? SupplierId,
-    string? PurchasePrice,
-    string? SalePrice);
+public sealed record CategoryRequest(string? Name);
 
-/// <summary>Forma reservada. Las existencias no están implementadas (D11), por lo que la lista siempre va vacía.</summary>
-public sealed record CatalogStockResponse(int ProductId, string? Quantity, string? ReferenceLevel, string UpdatedAt);
+public sealed record SupplierRequest(string? Name, int? LeadTimeDays, bool? IsActive);
+
+/// <summary><c>code</c> solo se envía al crear: identifica a la unidad y no cambia.</summary>
+public sealed record UnitRequest(string? Code, string? Name, string? Symbol, bool? AllowsFractions);

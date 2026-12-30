@@ -1,7 +1,7 @@
 @layer components {
   .viewport {
     position: fixed;
-    bottom: var(--space-4);
+    bottom: var(--space-6);
     left: 50%;
     translate: -50% 0;
     z-index: var(--z-toast);

@@ -1,12 +1,12 @@
-import { AlertTriangle, CheckCircle2, CircleSlash, MinusCircle } from '@/design-system/icons'
+import { CheckCircle2, CircleSlash, MinusCircle } from '@/design-system/icons'
 import { cx } from '@/shared/lib/cx'
 import { STOCK_STATE_LABEL, STOCK_STATE_ORDER } from '../domain/types'
 import type { StockState } from '../domain/types'
 import type { StateCounts } from '../domain/query'
 import styles from './StatusStrip.module.css'
 
-const ICON: Record<StockState, typeof CheckCircle2> = { 'in-stock': CheckCircle2, low: AlertTriangle, out: CircleSlash, unknown: MinusCircle }
-const TONE: Record<StockState, string> = { 'in-stock': styles.success ?? '', low: styles.warning ?? '', out: styles.danger ?? '', unknown: styles.neutral ?? '' }
+const ICON: Record<StockState, typeof CheckCircle2> = { 'in-stock': CheckCircle2, out: CircleSlash, unknown: MinusCircle }
+const TONE: Record<StockState, string> = { 'in-stock': styles.success ?? '', out: styles.danger ?? '', unknown: styles.neutral ?? '' }
 
 interface StatusStripProps {
   counts: StateCounts
@@ -16,7 +16,7 @@ interface StatusStripProps {
   onToggle: (state: StockState) => void
 }
 
-/** Franja compacta de cuatro estados: único mecanismo visual de filtrado por estado. Cada tarjeta es un botón de alternancia. */
+/** Franja compacta de estados: único mecanismo visual de filtrado por estado. Cada tarjeta es un botón de alternancia. */
 export function StatusStrip({ counts, selected, figuresAvailable, onToggle }: StatusStripProps) {
   const nf = new Intl.NumberFormat('es-PE')
   return (
@@ -36,7 +36,7 @@ export function StatusStrip({ counts, selected, figuresAvailable, onToggle }: St
             }}
           >
             <span className={cx(styles.label, TONE[state])}>
-              <Icon size={14} aria-hidden="true" />
+              <Icon size={18} aria-hidden="true" />
               {STOCK_STATE_LABEL[state]}
             </span>
             <span className={cx(styles.value, 'num')}>

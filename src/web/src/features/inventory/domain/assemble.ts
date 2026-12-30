@@ -21,14 +21,16 @@ export function assembleInventory(catalog: InventoryCatalog): InventoryItem[] {
       code: product.code,
       name: product.name,
       brand: product.brand,
+      presentation: product.presentation,
       category: product.categoryId === null ? null : (categories.get(product.categoryId) ?? null),
       unit,
       supplier: product.supplierId === null ? null : (suppliers.get(product.supplierId) ?? null),
       stock: record?.quantity ?? null,
-      referenceLevel: record?.referenceLevel ?? null,
       purchasePrice: product.purchasePrice,
       salePrice: product.salePrice,
       updatedAt: record?.updatedAt ?? null,
+      isActive: product.isActive,
+      version: product.version,
     })
   }
   return items

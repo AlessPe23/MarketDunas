@@ -1,0 +1,123 @@
+using System.Net;
+using System.Net.Http.Json;
+using MarketDunas.Api.Modules.Access;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketDunas.Api.Tests;
+
+public sealed class AccessApiTests(TestApi api)
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task La_primera_cuenta_se_crea_una_sola_vez_aunque_lleguen_dos_solicitudes()
+    {
+        Assert.True(api.Setup.NeedsSetup);
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], api.Setup.Attempts.Order());
+        await ApiAssert.ProblemAsync(
+            api.CreateAppClient().PostAsJsonAsync("/api/v1/auth/setup", new { userName = "otra", displayName = "Otra", password = api.Password }, Cancel),
+            HttpStatusCode.Conflict, "already_configured");
+    }
+
+    [Fact]
+    public async Task Sin_sesion_no_se_consulta_nada()
+    {
+        var client = api.CreateAppClient();
+        foreach (var path in new[] { "inventory/catalog", "products", "stock-movements", "goods-receipts", "purchase-suggestions", "dashboard", "forecasts/status", "users" })
+        {
+            await ApiAssert.ProblemAsync(client.GetAsync($"/api/v1/{path}", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+        }
+
+        var session = await ApiAssert.OkAsync(client.GetAsync("/api/v1/auth/session", Cancel));
+        Assert.False((bool)session["needsSetup"]!);
+        Assert.Null(session["user"]);
+    }
+
+    [Fact]
+    public async Task Una_modificacion_sin_la_cabecera_de_la_aplicacion_se_rechaza() =>
+        await ApiAssert.ProblemAsync(
+            api.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { userName = TestApi.AdminName, password = api.Password }, Cancel),
+            HttpStatusCode.Forbidden, "missing_app_header");
+
+    [Fact]
+    public async Task La_contrasena_se_guarda_con_hash_y_la_cookie_no_es_legible_por_scripts()
+    {
+        var response = await api.CreateAppClient().PostAsJsonAsync("/api/v1/auth/login", new { userName = TestApi.AdminName, password = api.Password }, Cancel);
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        var hash = await api.WithDbAsync(db => db.Users.Where(user => user.UserName == TestApi.AdminName).Select(user => user.PasswordHash).SingleAsync());
+        Assert.DoesNotContain(api.Password, hash, StringComparison.Ordinal);
+        Assert.DoesNotContain(hash, await response.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cada_permiso_habilita_solo_su_operacion()
+    {
+        var (client, _, _, _) = await api.CreateUserAsync(AccessPermissions.ManageCatalog);
+        await ApiAssert.OkAsync(client.PostAsJsonAsync("/api/v1/categories", new { name = $"Cat {Guid.NewGuid():N}" }, Cancel));
+        await ApiAssert.OkAsync(client.GetAsync("/api/v1/dashboard", Cancel));
+        foreach (var path in new[] { "goods-receipts", "purchase-suggestions/requests", "purchase-suggestions/1/decision", "catalog-imports", "catalog-imports/preview", "users", "roles" })
+        {
+            await ApiAssert.ProblemAsync(client.PostAsJsonAsync($"/api/v1/{path}", new { }, Cancel), HttpStatusCode.Forbidden, "not_allowed");
+        }
+    }
+
+    [Fact]
+    public async Task Quitar_un_permiso_se_aplica_en_la_sesion_abierta_y_desactivar_la_cuenta_la_cierra()
+    {
+        var (client, name, userId, roleId) = await api.CreateUserAsync(AccessPermissions.ManageCatalog);
+        var admin = api.CreateAdminClient();
+        await ApiAssert.OkAsync(admin.PutAsJsonAsync($"/api/v1/roles/{roleId}", new { name, permissions = Array.Empty<string>() }, Cancel));
+        await ApiAssert.ProblemAsync(client.PostAsJsonAsync("/api/v1/categories", new { name = "X" }, Cancel), HttpStatusCode.Forbidden, "not_allowed");
+
+        await ApiAssert.OkAsync(admin.PutAsJsonAsync($"/api/v1/users/{userId}", new { displayName = "Inactiva", isActive = false, roleIds = new[] { roleId } }, Cancel));
+        await ApiAssert.ProblemAsync(client.GetAsync("/api/v1/dashboard", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+        await ApiAssert.ProblemAsync(
+            api.CreateAppClient().PostAsJsonAsync("/api/v1/auth/login", new { userName = name, password = api.Password }, Cancel), HttpStatusCode.Unauthorized, "wrong_credentials");
+    }
+
+    [Fact]
+    public async Task Cambiar_la_contrasena_cierra_las_otras_sesiones()
+    {
+        var (client, name, _, _) = await api.CreateUserAsync();
+        var other = await api.CreateSignedInClientAsync(name);
+        var newPassword = $"nueva-{Guid.NewGuid():N}";
+        await ApiAssert.ProblemAsync(client.PostAsJsonAsync("/api/v1/auth/password", new { currentPassword = "equivocada", newPassword }, Cancel), HttpStatusCode.BadRequest, "invalid_user");
+        await ApiAssert.OkAsync(client.PostAsJsonAsync("/api/v1/auth/password", new { currentPassword = api.Password, newPassword }, Cancel));
+        await ApiAssert.OkAsync(client.GetAsync("/api/v1/dashboard", Cancel));
+        await ApiAssert.ProblemAsync(other.GetAsync("/api/v1/dashboard", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+    }
+
+    [Fact]
+    public async Task Cinco_intentos_fallidos_pausan_la_cuenta()
+    {
+        var (_, name, _, _) = await api.CreateUserAsync();
+        var client = api.CreateAppClient();
+        for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++)
+        {
+            await ApiAssert.ProblemAsync(client.PostAsJsonAsync("/api/v1/auth/login", new { userName = name, password = "incorrecta" }, Cancel), HttpStatusCode.Unauthorized, "wrong_credentials");
+        }
+
+        await ApiAssert.ProblemAsync(client.PostAsJsonAsync("/api/v1/auth/login", new { userName = name, password = api.Password }, Cancel), HttpStatusCode.TooManyRequests, "login_paused");
+    }
+
+    [Fact]
+    public async Task No_se_puede_dejar_al_sistema_sin_quien_administre_los_accesos()
+    {
+        var admin = api.CreateAdminClient();
+        var user = (await ApiAssert.OkAsync(admin.GetAsync("/api/v1/users", Cancel))).AsArray().Single(item => (string?)item!["userName"] == TestApi.AdminName)!;
+        var body = new { displayName = "Administración", isActive = false, roleIds = user["roleIds"] };
+        await ApiAssert.ProblemAsync(admin.PutAsJsonAsync($"/api/v1/users/{user["id"]}", body, Cancel), HttpStatusCode.Conflict, "last_administrator");
+        await ApiAssert.OkAsync(admin.GetAsync("/api/v1/users", Cancel));
+    }
+
+    [Fact]
+    public async Task Valida_los_datos_de_una_cuenta_nueva()
+    {
+        var problem = await ApiAssert.ProblemAsync(
+            api.CreateAdminClient().PostAsJsonAsync("/api/v1/users", new { userName = "con espacio", displayName = "", password = "corta", roleIds = new[] { -1 } }, Cancel),
+            HttpStatusCode.BadRequest, "invalid_user");
+        Assert.Equal(["displayName", "password", "roleIds", "userName"], problem["errors"]!.AsObject().Select(error => error.Key).Order());
+    }
+}
