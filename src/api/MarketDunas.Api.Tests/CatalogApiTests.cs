@@ -181,7 +181,7 @@ public sealed class CatalogApiTests(TestApi api)
     {
         var first = NewBarcode();
         var second = NewBarcode();
-        var product = await CreateAsync([$" {first} ", second]);
+        var product = await CreateAsync([first, second]);
         Assert.Equal([first, second], Barcodes(product));
         Assert.NotEqual(first, (string?)product["code"]);
 
@@ -204,11 +204,36 @@ public sealed class CatalogApiTests(TestApi api)
         var problem = await AssertProblemAsync(await _client.PostAsJsonAsync(Products, Body(CatalogData.NewCode(), unit, barcodes: [taken.ToUpperInvariant()]), Cancel), HttpStatusCode.Conflict, "barcode_exists");
         Assert.Contains((string)owner["code"]!, (string?)problem["errors"]!["barcodes"], StringComparison.Ordinal);
 
-        foreach (var invalid in new string[][] { [""], ["775ñ1"], ["7.75E+12"], [new('1', 49)], ["77512345", "77512345"] })
+        foreach (var invalid in new string[][] { [""], ["  "], ["775ñ1"], ["7.75E+12"], [new('1', 49)], ["77512345", "77512345"], ["77512345", "77512345 "] })
         {
             var rejected = await AssertProblemAsync(await _client.PostAsJsonAsync(Products, Body(CatalogData.NewCode(), unit, barcodes: invalid), Cancel), HttpStatusCode.BadRequest, "invalid_product");
             Assert.Equal(["barcodes"], rejected["errors"]!.AsObject().Select(error => error.Key));
         }
+    }
+
+    [Theory]
+    [InlineData(" ", "001", "")]
+    [InlineData("", "4006381333931", " ")]
+    [InlineData("", "A  1 B", "")]
+    public async Task Editar_otro_dato_conserva_los_espacios_del_codigo_de_barras(string start, string text, string end)
+    {
+        // La marca evita repetir un código entre pruebas; los espacios quedan donde los tiene el caso.
+        var barcode = $"{start}{text}{NewBarcode()}{end}";
+        var product = await CreateAsync([barcode]);
+        Assert.Equal([barcode], Barcodes(product));
+        var url = $"{Products}/{product["id"]}";
+        var (code, unit) = ((string)product["code"]!, (string)product["unitCode"]!);
+
+        // El formulario envía siempre la lista completa.
+        var edited = await ReadAsync(await _client.PutAsJsonAsync(url, Body(code, unit, name: "Otro", version: (string)product["version"]!, barcodes: [barcode]), Cancel));
+        Assert.Equal("Otro", (string?)edited["name"]);
+        Assert.Equal([barcode], Barcodes(await ReadAsync(await _client.GetAsync(url, Cancel))));
+        var history = await ReadAsync(await _client.GetAsync($"/api/v1/audit-log?type=producto&entityId={product["id"]}", Cancel));
+        Assert.Equal(["name"], history["items"]![0]!["changes"]!.AsArray().Select(change => (string?)change!["field"]));
+
+        // Quitar los espacios solo ocurre si la persona lo escribe así.
+        var corrected = await ReadAsync(await _client.PutAsJsonAsync(url, Body(code, unit, name: "Otro", version: (string)edited["version"]!, barcodes: [barcode.Trim()]), Cancel));
+        Assert.Equal([barcode.Trim()], Barcodes(corrected));
     }
 
     [Fact]

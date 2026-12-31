@@ -78,6 +78,26 @@ public sealed class CatalogImportTests(TestApi api)
     }
 
     [Fact]
+    public async Task Conserva_los_espacios_del_codigo_de_barras_y_solo_de_el()
+    {
+        string[] header = [.. Header, "Código de barras"];
+        var codes = Enumerable.Range(0, 5).Select(_ => CatalogData.NewCode()).ToArray();
+        var mark = $"{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}";
+        string[] bars = [$" {mark}1", $"{mark}2 ", $"{mark}3  A 1", $"{mark}4", $" {mark}4 "];
+        var file = Workbook([header, .. codes.Select((code, index) => new[] { "Cat", " MARCA ", $"ITEM  {index} ", $" {code} ", "1", "1", "5", bars[index] })]);
+        var preview = await ApiAssert.OkAsync(PostAsync("/preview", file));
+        await ApiAssert.OkAsync(PostAsync($"?fileHash={preview["fileHash"]}", file));
+
+        var saved = await api.WithDbAsync(db => db.Products.Include(product => product.Barcodes).Where(product => codes.Contains(product.Code)).ToListAsync(Cancel));
+        // Los dos últimos solo difieren en espacios: no se sabe de cuál es, así que no se asigna a ninguno.
+        Assert.Equal([bars[0], bars[1], bars[2], null, null], codes.Select(code => saved.Single(product => product.Code == code).Barcodes.SingleOrDefault()?.Code));
+        Assert.Equal("MARCA ITEM 0", saved.Single(product => product.Code == codes[0]).Name);
+
+        var again = await ApiAssert.OkAsync(PostAsync("/preview", file));
+        Assert.Equal(0, (int)again["barcodes"]!["forRegistered"]!);
+    }
+
+    [Fact]
     public async Task Volver_a_importar_solo_completa_los_codigos_de_barras_que_faltan()
     {
         string[] header = [.. Header, "Código de barras"];

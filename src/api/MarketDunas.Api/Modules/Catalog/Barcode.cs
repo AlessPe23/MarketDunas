@@ -29,13 +29,13 @@ public static partial class Barcode
     [GeneratedRegex(@"^[0-9](\.[0-9]+)?E\+[0-9]+\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Scientific();
 
-    /// <summary>Explica por qué no se puede guardar, o devuelve nulo si es válido. Recibe el texto ya sin espacios sobrantes.</summary>
+    /// <summary>Explica por qué no se puede guardar, o devuelve nulo si es válido. Los espacios forman parte del código.</summary>
     public static string? Problem(string code) => code switch
     {
-        "" => "Está vacío.",
+        _ when string.IsNullOrWhiteSpace(code) => "Está vacío.",
         { Length: > MaxLength } => $"Supera {MaxLength} caracteres.",
         _ when !Printable().IsMatch(code) => "Solo admite letras sin tilde, números y signos.",
-        _ when Scientific().IsMatch(code) => "Está en notación científica: la hoja de cálculo perdió sus dígitos.",
+        _ when Scientific().IsMatch(code.Trim()) => "Está en notación científica: la hoja de cálculo perdió sus dígitos.",
         _ => null,
     };
 
@@ -72,7 +72,7 @@ public static partial class Barcode
         return item[0] == '2' || (item[0] == '0' && item[1] is '2' or '4');
     }
 
-    /// <summary>Normaliza y valida la lista de un producto. Nulo significa que no se envió.</summary>
+    /// <summary>Valida la lista de un producto sin alterar ningún código. Nulo significa que no se envió.</summary>
     public static IReadOnlyList<string>? ReadList(IReadOnlyList<string?>? values, FieldErrors errors)
     {
         if (values is null)
@@ -80,16 +80,17 @@ public static partial class Barcode
             return null;
         }
 
-        var codes = values.Select(FieldErrors.Collapse).ToList();
+        var codes = values.Select(value => value ?? "").ToList();
         if (codes.Count > MaxPerProduct)
         {
             errors["barcodes"] = $"Un producto admite hasta {MaxPerProduct} códigos de barras.";
         }
         else if (codes.Select(code => (Code: code, Problem: Problem(code))).FirstOrDefault(item => item.Problem is not null) is { Problem: { } problem } invalid)
         {
-            errors["barcodes"] = invalid.Code.Length is 0 or > MaxLength ? $"Hay un código que no es válido. {problem}" : $"«{invalid.Code}» no es válido. {problem}";
+            errors["barcodes"] = string.IsNullOrWhiteSpace(invalid.Code) || invalid.Code.Length > MaxLength ? $"Hay un código que no es válido. {problem}" : $"«{invalid.Code}» no es válido. {problem}";
         }
-        else if (codes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Count)
+        // SQL Server no distingue los espacios finales al comparar: «A» y «A » serían el mismo código.
+        else if (codes.Select(code => code.TrimEnd()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Count)
         {
             errors["barcodes"] = "Hay un código de barras repetido.";
         }

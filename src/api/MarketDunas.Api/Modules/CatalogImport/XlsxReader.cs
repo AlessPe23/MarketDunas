@@ -6,7 +6,7 @@ namespace MarketDunas.Api.Modules.CatalogImport;
 /// <summary>Fila de una hoja: número de fila en Excel y texto de cada columna ("A", "B"…).</summary>
 public sealed record SheetRow(int Number, IReadOnlyDictionary<string, string> Cells);
 
-/// <summary>Lee como texto la primera hoja de un .xlsx. No evalúa fórmulas ni resuelve contenido externo.</summary>
+/// <summary>Lee como texto la primera hoja de un .xlsx, con sus espacios. No evalúa fórmulas ni resuelve contenido externo.</summary>
 public static class XlsxReader
 {
     private const long MaxUncompressed = 100 * 1024 * 1024;
@@ -75,7 +75,7 @@ public static class XlsxReader
                     text = int.TryParse(text, out var index) && index >= 0 && index < strings.Count ? strings[index] : "";
                 }
 
-                if (text.Length > 0)
+                if (!string.IsNullOrWhiteSpace(text))
                 {
                     cells[reference.Length > 0 ? reference : ColumnName(column)] = text;
                 }
@@ -107,7 +107,7 @@ public static class XlsxReader
             }
         }
 
-        return text.Trim();
+        return text;
     }
 
     private static string ColumnName(int number)

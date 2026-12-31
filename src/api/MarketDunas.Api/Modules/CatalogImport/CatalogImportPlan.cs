@@ -85,13 +85,14 @@ public sealed partial record CatalogImportPlan(
             }
 
             products.Add(new ImportedProduct(row.Number, code, name, brand, type.Length == 0 ? null : categories[type], unit, ReadPrice(Cell(row, "precio venta bruto"), Warn),
-                ReadBarcode(Cell(row, "código de barras"), row.Number, barcodeRows, Warn)));
+                ReadBarcode(Original(row, "código de barras"), row.Number, barcodeRows, Warn)));
         }
 
         return new CatalogImportPlan(data.Count, products, rejected, warnings, merged);
 
-        string Cell(SheetRow row, string column) =>
-            columns.TryGetValue(column, out var letter) && row.Cells.TryGetValue(letter, out var text) ? FieldErrors.Collapse(text) : "";
+        string Cell(SheetRow row, string column) => FieldErrors.Collapse(Original(row, column));
+
+        string Original(SheetRow row, string column) => columns.TryGetValue(column, out var letter) && row.Cells.TryGetValue(letter, out var text) ? text : "";
     }
 
     private static (int Index, Dictionary<string, string> Columns) FindHeader(IReadOnlyList<SheetRow> rows)
@@ -136,10 +137,13 @@ public sealed partial record CatalogImportPlan(
         return null;
     }
 
-    /// <summary>Un código que no se puede atribuir con seguridad a un producto no se importa: se informa para verificarlo.</summary>
+    /// <summary>
+    /// Conserva el valor exacto del archivo, con sus espacios. Un código que no se puede atribuir con seguridad a un producto no se
+    /// importa: se informa para verificarlo.
+    /// </summary>
     private static string? ReadBarcode(string text, int row, ILookup<string, int> rows, Action<string> warn)
     {
-        if (text.Length == 0)
+        if (string.IsNullOrWhiteSpace(text))
         {
             return null;
         }
@@ -150,7 +154,7 @@ public sealed partial record CatalogImportPlan(
             return null;
         }
 
-        var others = rows[text].Where(other => other != row).ToList();
+        var others = rows[FieldErrors.Collapse(text)].Where(other => other != row).ToList();
         if (others.Count > 0)
         {
             warn($"El código de barras {text} también figura en la fila {others[0]}. No se asigna a ninguno.");

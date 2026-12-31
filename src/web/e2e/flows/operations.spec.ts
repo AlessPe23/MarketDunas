@@ -64,6 +64,22 @@ test('el código de barras se registra aparte del SKU, no se repite y sirve para
   await expect(change).toContainText(`Vacío → ${[first, second].sort().join(', ')}`)
 })
 
+for (const [name, barcode] of [['inicio', () => ` ${newBarcode()}`], ['final', () => `${newBarcode()} `]] as const) {
+  test(`editar otros datos conserva el espacio al ${name} del código de barras`, async ({ page }) => {
+    const product = await createProduct(page.request, uniqueCode('ESP'))
+    const original = barcode()
+    await call(page.request, 'PUT', `/products/${product.id}`, { ...product, id: undefined, isActive: undefined, barcodes: [original] })
+    const dialog = page.getByRole('dialog')
+    await page.goto(`/catalogo?editar=${product.id}`)
+    await expect(dialog.getByLabel('Códigos de barras')).toHaveValue(original)
+    await dialog.getByLabel('Nombre *').fill('Nombre editado')
+    await dialog.getByLabel('Precio de venta').fill('5.25')
+    await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+    await expect(dialog).toBeHidden()
+    expect(await read(page, product.id)).toMatchObject({ code: product.code, name: 'Nombre editado', salePrice: '5.25', barcodes: [original] })
+  })
+}
+
 test('volver a importar el Excel completa solo los códigos de barras que faltan y queda en el historial', async ({ page }) => {
   const product = await createProduct(page.request, uniqueCode('COM'))
   const barcode = newBarcode()

@@ -79,7 +79,7 @@ Todas las rutas exigen sesión, salvo las de entrada. Las operaciones que modifi
 
 `Product.Code` es el SKU interno. Los códigos de barras van aparte, en `ProductBarcode`: un producto puede tener ninguno, uno o varios (hasta 20), y cada código pertenece a un solo producto. En la API son la lista `barcodes`; al editar, enviarla reemplaza todos los códigos y omitirla los conserva. Cada código identifica un producto, sin convertir cajas o paquetes a unidades: esa regla se definirá con ventas.
 
-Los códigos se guardan tal como llegan. Su clase se calcula (`Barcode.Classify`) y se puede filtrar en el catálogo:
+Los códigos se guardan tal como llegan, con sus espacios, tanto al importar como al editar un producto. Su clase se calcula (`Barcode.Classify`) y se puede filtrar en el catálogo:
 
 - **GS1:** 8, 12, 13 o 14 dígitos con dígito de control correcto.
 - **Interno:** cualquier otro formato, o un prefijo que GS1 reserva para uso interno (02, 04, 20 a 29; en 8 dígitos, 0 y 2).
@@ -112,7 +112,7 @@ Una existencia solo cambia con un movimiento que tiene origen: una recepción o 
 
 ## Importación del Excel
 
-Se hace desde **Catálogo → Importar desde Excel**. Primero se revisa sin guardar y después se confirma el mismo archivo (se compara su huella). No se importan existencias, costos ni márgenes. De un SKU ya registrado solo se completa el código de barras si no tiene ninguno; lo demás no cambia. Un código de barras inválido, repetido en el archivo o de otro producto no se importa y se avisa. En el historial quedan el nombre del archivo, su huella, quién lo importó y los totales. El archivo no se guarda en ninguna parte y **no debe copiarse al repositorio, que es público**.
+Se hace desde **Catálogo → Importar desde Excel**. Primero se revisa sin guardar y después se confirma el mismo archivo (se compara su huella). No se importan existencias, costos ni márgenes. De un SKU ya registrado solo se completa el código de barras si no tiene ninguno, con el valor exacto del archivo, incluidos sus espacios; lo demás no cambia. Un código de barras inválido, repetido en el archivo o de otro producto no se importa y se avisa. En el historial quedan el nombre del archivo, su huella, quién lo importó y los totales. El archivo no se guarda en ninguna parte y **no debe copiarse al repositorio, que es público**.
 
 Se cuenta por `kg` lo que termina en «X KG» sin número; el resto, por `und`. Ampliar las unidades: **Catálogo → Unidades**, o `POST /units`. Un producto con movimientos ya no puede cambiar de unidad.
 

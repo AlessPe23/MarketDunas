@@ -130,8 +130,9 @@ public sealed class CatalogImportService(MarketDunasDbContext db)
     {
         var assigned = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var warnings = new List<ImportIssue>();
+        // SQL Server no distingue los espacios finales al comparar: «A» y «A » serían el mismo código.
         var owners = registered.Values.SelectMany(product => product.Barcodes.Select(barcode => (barcode.Code, Product: product)))
-            .ToDictionary(item => item.Code, item => item.Product, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(item => item.Code.TrimEnd(), item => item.Product, StringComparer.OrdinalIgnoreCase);
         foreach (var product in plan.Products)
         {
             if (product.Barcode is not { } barcode)
@@ -140,7 +141,7 @@ public sealed class CatalogImportService(MarketDunasDbContext db)
             }
 
             var current = registered.GetValueOrDefault(product.Code);
-            if (owners.TryGetValue(barcode, out var owner))
+            if (owners.TryGetValue(barcode.TrimEnd(), out var owner))
             {
                 if (owner != current)
                 {
@@ -163,7 +164,7 @@ public sealed class CatalogImportService(MarketDunasDbContext db)
     private static ImportBarcodes BarcodeFigures(CatalogImportPlan plan, Dictionary<string, string> assigned, List<ImportedProduct> pending)
     {
         var forNew = pending.Count(product => assigned.ContainsKey(product.Code));
-        var kinds = assigned.Values.CountBy(Barcode.Classify).ToDictionary();
+        var kinds = assigned.Values.CountBy(barcode => Barcode.Classify(barcode.Trim())).ToDictionary();
         return new ImportBarcodes(
             plan.Products.Count(product => product.Barcode is not null), forNew, assigned.Count - forNew,
             kinds.GetValueOrDefault(BarcodeKind.Gs1), kinds.GetValueOrDefault(BarcodeKind.Internal), kinds.GetValueOrDefault(BarcodeKind.WrongCheckDigit));

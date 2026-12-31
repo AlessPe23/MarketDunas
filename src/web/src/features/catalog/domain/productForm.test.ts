@@ -17,6 +17,11 @@ describe('validateProduct', () => {
     expect(validateProduct({ ...valid, barcodes: '775' }, [existing], null).barcodes).toContain('DEMO-1')
     expect(toDraft({ ...valid, barcodes: '776\n777\n' }).barcodes).toEqual(['776', '777'])
   })
+  it.each([' 001', '4006381333931 ', 'AB 1  C'])('editar otro dato conserva exactamente el código de barras «%s»', (barcode) => {
+    const values = { ...toFormValues({ ...existing, barcodes: [barcode, '775'] }), name: 'Otro nombre', salePrice: '5.00' }
+    expect(validateProduct(values, [existing], 1)).toEqual({})
+    expect(toDraft(values)).toMatchObject({ name: 'Otro nombre', barcodes: [barcode, '775'] })
+  })
   it('acepta precios vacíos o con dos decimales y rechaza negativos, texto y tres decimales', () => {
     expect(validateProduct({ ...valid, salePrice: '12.50', purchasePrice: '' }, [], null)).toEqual({})
     for (const salePrice of ['-1', 'abc', '1.234']) expect(validateProduct({ ...valid, salePrice }, [], null).salePrice).toBeTruthy()
