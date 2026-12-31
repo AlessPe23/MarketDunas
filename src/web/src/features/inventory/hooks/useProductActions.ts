@@ -10,10 +10,10 @@ import type { InventoryItem } from '../domain/model'
 export function useProductActions(product: InventoryItem) {
   const { setProductActive } = useCatalog()
   const { can } = useSession()
-  const { pending } = useSuggestions()
+  const { pendingByProduct } = useSuggestions()
   const { notify } = useToast()
   const navigate = useNavigate()
-  const suggestion = pending.find((entry) => entry.product.id === product.id)
+  const suggestionId = pendingByProduct.get(product.id)
   const go = (path: string) => () => {
     void navigate(path)
   }
@@ -23,8 +23,8 @@ export function useProductActions(product: InventoryItem) {
     receive: product.stock !== null && can('inventory.receive') ? go(`/entradas?producto=${product.id}`) : null,
     movements: go(`/movimientos?producto=${product.id}`),
     edit: can('catalog.manage') ? go(`/catalogo?editar=${product.id}`) : null,
-    suggestion: suggestion
-      ? { label: 'Ver sugerencia de compra', run: go(`/sugerencias?sugerencia=${suggestion.id}`) }
+    suggestion: suggestionId !== undefined
+      ? { label: 'Ver sugerencia de compra', run: go(`/sugerencias?sugerencia=${suggestionId}`) }
       : can('suggestions.manage')
         ? { label: 'Solicitar sugerencia', run: go(`/sugerencias?solicitar=${product.id}`) }
         : null,

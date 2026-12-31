@@ -1,17 +1,20 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { Button, Card, DataTable, EmptyState, MEDIA, PageHeader, Pager, Select } from '@/design-system'
+import { Link } from 'react-router'
+import { Button, Card, DataTable, EmptyState, MEDIA, PageHeader, Select } from '@/design-system'
 import { History, X } from '@/design-system/icons'
 import { useCatalog } from '@/features/catalog/state/catalogContext'
+import { ListPager } from '@/shared/api/ListPager'
 import { QueryView } from '@/shared/api/QueryView'
 import { useQuery } from '@/shared/api/useQuery'
+import { apiPath, useListParams } from '@/shared/hooks/useListParams'
+import type { ListParams } from '@/shared/hooks/useListParams'
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
+import { readDateRange } from '@/shared/lib/dateRange'
 import { formatDateTime } from '@/shared/lib/dates'
+import { DateRangeFields } from './components/DateRangeFields'
 import { ProductPicker } from './components/ProductPicker'
 import { MOVEMENT_KIND_LABEL, movementLabel, readMovements } from './data/movements'
 import type { StockMovement } from './data/movements'
 import { signedWithSymbol, withSymbol } from './domain/quantity'
-import { PAGE_SIZES } from './hooks/useInventoryView'
 import styles from './Records.module.css'
 
 /** De dónde salió: la solicitud, el proveedor o el documento, y su relación con una corrección. */
@@ -35,29 +38,103 @@ function Origin({ movement }: { movement: StockMovement }) {
 
 const responsible = (movement: StockMovement) => (movement.requestedBy === null ? movement.userName : `Solicitó ${movement.requestedBy}. Autorizó ${movement.userName}.`)
 
-/** Historial de existencias: cada cambio con su cantidad, saldo, origen y responsable. `?producto=<id>` lo filtra. */
+function Movements({ path, list, filtered, ofProduct }: { path: string; list: ListParams; filtered: boolean; ofProduct: boolean }) {
+  const compact = !useMediaQuery(MEDIA.compact)
+  const query = useQuery(path, readMovements)
+  return (
+    <QueryView query={query} label="Cargando movimientos">
+      {(data) =>
+        data.total === 0 ? (
+          <EmptyState
+            icon={<History size={20} />}
+            title={filtered ? 'Ningún movimiento coincide' : ofProduct ? 'Este producto no tiene movimientos' : 'Todavía no hay movimientos'}
+            description="Las entradas y los ajustes autorizados aparecerán aquí con la existencia resultante."
+          />
+        ) : (
+          <>
+            {compact ? (
+              <ul role="list" className={styles.cards}>
+                {data.items.map((movement) => (
+                  <li key={movement.id}>
+                    <span className={styles.main}>
+                      <strong>{movement.productName}</strong>
+                      <span className={styles.muted}>
+                        {movementLabel(movement)} N.º {movement.id} · {formatDateTime(movement.occurredAt)}
+                      </span>
+                      <Origin movement={movement} />
+                      <span className={styles.muted}>{responsible(movement)}</span>
+                    </span>
+                    <span className={styles.figures}>
+                      <strong className="num">{signedWithSymbol(movement.quantity, movement.unitSymbol)}</strong>
+                      <span className={styles.muted}>Quedaron {withSymbol(movement.balanceAfter, movement.unitSymbol)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <DataTable caption="Movimientos de inventario" minWidth="58rem">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Producto</th>
+                    <th scope="col">Movimiento</th>
+                    <th scope="col" className="end">
+                      Cantidad
+                    </th>
+                    <th scope="col" className="end">
+                      Existencia resultante
+                    </th>
+                    <th scope="col">Origen</th>
+                    <th scope="col">Responsable</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map((movement) => (
+                    <tr key={movement.id}>
+                      <td className={styles.nowrap}>{formatDateTime(movement.occurredAt)}</td>
+                      <td>
+                        <span className={styles.main}>
+                          <strong>{movement.productName}</strong>
+                          <span className={styles.muted}>{movement.productCode}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <span className={styles.main}>
+                          {movementLabel(movement)}
+                          <span className={styles.muted}>N.º {movement.id}</span>
+                        </span>
+                      </td>
+                      <td className="end num">
+                        <strong>{signedWithSymbol(movement.quantity, movement.unitSymbol)}</strong>
+                      </td>
+                      <td className="end num">{withSymbol(movement.balanceAfter, movement.unitSymbol)}</td>
+                      <td>
+                        <Origin movement={movement} />
+                      </td>
+                      <td>{responsible(movement)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            )}
+            <ListPager label="Paginación de movimientos" list={list} data={data} disabled={query.loading} />
+          </>
+        )
+      }
+    </QueryView>
+  )
+}
+
+/** Historial de existencias: cada cambio con su cantidad, saldo, origen y responsable. Los filtros están en la dirección (`?producto=<id>`). */
 export function MovementsScreen() {
   const { items: products } = useCatalog()
-  const compact = !useMediaQuery(MEDIA.compact)
-  const [params, setParams] = useSearchParams()
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[1])
+  const list = useListParams()
+  const { params, page, pageSize, set } = list
   const product = products.find((item) => String(item.id) === params.get('producto')) ?? null
   const kind = Object.keys(MOVEMENT_KIND_LABEL).find((value) => value === params.get('clase')) ?? ''
-  const query = useQuery(`/stock-movements?page=${page}&pageSize=${pageSize}${product ? `&productId=${product.id}` : ''}${kind ? `&kind=${kind}` : ''}`, readMovements)
-  const set = (name: string, value: string | null) => {
-    setPage(1)
-    setParams(
-      (current) => {
-        if (value) current.set(name, value)
-        else current.delete(name)
-        return current
-      },
-      { replace: true },
-    )
-  }
+  const range = readDateRange(params)
   const filter = (id: number | null) => {
-    set('producto', id === null ? null : String(id))
+    set({ producto: id === null ? null : String(id) })
   }
 
   return (
@@ -95,7 +172,7 @@ export function MovementsScreen() {
             label="Clase de movimiento"
             value={kind}
             onChange={(event) => {
-              set('clase', event.target.value)
+              set({ clase: event.target.value })
             }}
           >
             <option value="">Todas</option>
@@ -105,102 +182,26 @@ export function MovementsScreen() {
               </option>
             ))}
           </Select>
+          <DateRangeFields range={range} onChange={set} />
+          {kind || range.from || range.to ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={styles.clear}
+              icon={<X size={14} />}
+              onClick={() => {
+                set({ clase: null, desde: null, hasta: null })
+              }}
+            >
+              Quitar filtros
+            </Button>
+          ) : null}
         </div>
-        <QueryView query={query} label="Cargando movimientos">
-          {({ items, total }) =>
-            total === 0 ? (
-              <EmptyState
-                icon={<History size={20} />}
-                title={kind ? 'Ningún movimiento coincide' : product ? 'Este producto no tiene movimientos' : 'Todavía no hay movimientos'}
-                description="Las entradas y los ajustes autorizados aparecerán aquí con la existencia resultante."
-              />
-            ) : (
-              <>
-                {compact ? (
-                  <ul role="list" className={styles.cards}>
-                    {items.map((movement) => (
-                      <li key={movement.id}>
-                        <span className={styles.main}>
-                          <strong>{movement.productName}</strong>
-                          <span className={styles.muted}>
-                            {movementLabel(movement)} N.º {movement.id} · {formatDateTime(movement.occurredAt)}
-                          </span>
-                          <Origin movement={movement} />
-                          <span className={styles.muted}>{responsible(movement)}</span>
-                        </span>
-                        <span className={styles.figures}>
-                          <strong className="num">{signedWithSymbol(movement.quantity, movement.unitSymbol)}</strong>
-                          <span className={styles.muted}>Quedaron {withSymbol(movement.balanceAfter, movement.unitSymbol)}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <DataTable caption="Movimientos de inventario" minWidth="58rem">
-                    <thead>
-                      <tr>
-                        <th scope="col">Fecha</th>
-                        <th scope="col">Producto</th>
-                        <th scope="col">Movimiento</th>
-                        <th scope="col" className="end">
-                          Cantidad
-                        </th>
-                        <th scope="col" className="end">
-                          Existencia resultante
-                        </th>
-                        <th scope="col">Origen</th>
-                        <th scope="col">Responsable</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((movement) => (
-                        <tr key={movement.id}>
-                          <td className={styles.nowrap}>{formatDateTime(movement.occurredAt)}</td>
-                          <td>
-                            <span className={styles.main}>
-                              <strong>{movement.productName}</strong>
-                              <span className={styles.muted}>{movement.productCode}</span>
-                            </span>
-                          </td>
-                          <td>
-                            <span className={styles.main}>
-                              {movementLabel(movement)}
-                              <span className={styles.muted}>N.º {movement.id}</span>
-                            </span>
-                          </td>
-                          <td className="end num">
-                            <strong>{signedWithSymbol(movement.quantity, movement.unitSymbol)}</strong>
-                          </td>
-                          <td className="end num">{withSymbol(movement.balanceAfter, movement.unitSymbol)}</td>
-                          <td>
-                            <Origin movement={movement} />
-                          </td>
-                          <td>{responsible(movement)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                )}
-                <Pager
-                  label="Paginación de movimientos"
-                  pageSizes={PAGE_SIZES}
-                  page={page}
-                  pageCount={Math.max(1, Math.ceil(total / pageSize))}
-                  from={(page - 1) * pageSize + 1}
-                  to={(page - 1) * pageSize + items.length}
-                  total={total}
-                  pageSize={pageSize}
-                  disabled={query.loading}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size)
-                    setPage(1)
-                  }}
-                />
-              </>
-            )
-          }
-        </QueryView>
+        {range.valid ? (
+          <Movements path={apiPath('/stock-movements', { page, pageSize, productId: product?.id, kind, from: range.from, to: range.to })} list={list} filtered={kind !== '' || range.from !== '' || range.to !== ''} ofProduct={product !== null} />
+        ) : (
+          <EmptyState title="Revisa las fechas" description="Corrige el campo marcado para ver los movimientos." />
+        )}
       </Card>
     </>
   )

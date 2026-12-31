@@ -1,40 +1,67 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { Button, Card, Dialog, EmptyState, MEDIA, PageHeader, SearchInput } from '@/design-system'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { Button, Card, Dialog, EmptyState, MEDIA, PageHeader, Select } from '@/design-system'
 import { ClipboardCheck, Plus, ShoppingBasket } from '@/design-system/icons'
 import { ProductImage } from '@/features/catalog/components/ProductImage'
 import { useCatalog } from '@/features/catalog/state/catalogContext'
 import { withUnit } from '@/features/inventory/domain/quantity'
-import { matchesSearch } from '@/features/inventory/domain/query'
 import { useSession } from '@/features/session/session'
+import { ListPager } from '@/shared/api/ListPager'
 import { QueryView } from '@/shared/api/QueryView'
+import { useQuery } from '@/shared/api/useQuery'
+import { apiPath, useListParams } from '@/shared/hooks/useListParams'
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import { formatWhen } from '@/shared/lib/dates'
 import { pluralize } from '@/shared/lib/plural'
 import { EngineStatus } from './components/EngineStatus'
 import { RequestDialog } from './components/RequestDialog'
+import { SearchFilter } from './components/SearchFilter'
 import { SuggestionDetail } from './components/SuggestionDetail'
+import { readSuggestion, readSuggestions, withProducts } from './domain/model'
 import { useSuggestions } from './state/suggestionsContext'
 import styles from './SuggestionsScreen.module.css'
 
-/** Sugerencias por evaluar: lista y detalle. `?sugerencia=<id>` elige una y `?solicitar=<producto>` abre la solicitud. */
+const SORTS = [
+  { value: '', api: '-date', label: 'Más recientes primero' },
+  { value: 'antiguas', api: 'date', label: 'Más antiguas primero' },
+  { value: 'nombre', api: 'name', label: 'Producto, de la A a la Z' },
+  { value: 'nombre-desc', api: '-name', label: 'Producto, de la Z a la A' },
+] as const
+
+/** Detalle de una sugerencia que no está en la página visible, por ejemplo al llegar desde Reposición. */
+function LinkedDetail({ id }: { id: number }) {
+  const { items } = useCatalog()
+  const query = useQuery(`/purchase-suggestions/${id}`, readSuggestion)
+  return (
+    <QueryView query={query} label="Cargando la sugerencia">
+      {(record) => withProducts([record], items).map((suggestion) => <SuggestionDetail key={id} suggestion={suggestion} />)}
+    </QueryView>
+  )
+}
+
+/** Sugerencias por evaluar: lista paginada por el servidor y detalle. `?sugerencia=<id>` elige una y `?solicitar=<producto>` abre la solicitud. */
 export function SuggestionsScreen() {
-  const { activeItems } = useCatalog()
+  const { items, activeItems } = useCatalog()
   const { can } = useSession()
-  const { pending, pendingTotal, query: list } = useSuggestions()
+  const { pending, query: index } = useSuggestions()
   const wide = useMediaQuery(MEDIA.sidebarExpanded)
-  const [params, setParams] = useSearchParams()
-  const [query, setQuery] = useState('')
+  const list = useListParams()
+  const { params, page, pageSize, set } = list
+  const search = params.get('buscar') ?? ''
+  const sort = SORTS.find((entry) => entry.value === params.get('orden')) ?? SORTS[0]
+  const query = useQuery(apiPath('/purchase-suggestions', { decided: 'false', search, sort: sort.api, page, pageSize }), readSuggestions)
   const [requesting, setRequesting] = useState(false)
   const allowed = can('suggestions.manage')
   const initial = activeItems.find((item) => String(item.id) === params.get('solicitar')) ?? null
 
-  const visible = pending.filter((entry) => matchesSearch(entry.product, query))
-  const requested = pending.find((entry) => String(entry.id) === params.get('sugerencia'))
-  const selected = requested && visible.includes(requested) ? requested : visible[0]
+  const visible = useMemo(() => withProducts(query.data?.items ?? [], items), [query.data, items])
+  const requestedId = pending.find((entry) => String(entry.id) === params.get('sugerencia'))?.id
+  const selected = visible.find((entry) => entry.id === requestedId) ?? (requestedId === undefined ? visible[0] : undefined)
   const select = (id: number | null) => {
-    setParams(id === null ? {} : { sugerencia: String(id) }, { replace: true, preventScrollReset: true })
+    set({ sugerencia: id === null ? null : String(id), pagina: String(page) })
   }
+  /** Cambiar los filtros o la página deja de mostrar la sugerencia elegida antes. */
+  const browse = { ...list, set: (changes: Readonly<Record<string, string | null>>) => { set({ sugerencia: null, ...changes }) } }
   const requestButton = (
     <Button
       variant={pending.length > 0 ? 'secondary' : 'primary'}
@@ -58,14 +85,14 @@ export function SuggestionsScreen() {
             {pending.length > 0 ? (
               <Link to="/evaluacion" className={styles.primaryLink}>
                 <ClipboardCheck size={16} aria-hidden="true" />
-                Evaluar {pluralize(pendingTotal, 'pendiente', 'pendientes')}
+                Evaluar {pluralize(pending.length, 'pendiente', 'pendientes')}
               </Link>
             ) : null}
           </>
         }
       />
       <EngineStatus />
-      <QueryView query={list} label="Cargando sugerencias">
+      <QueryView query={index} label="Cargando sugerencias">
         {() =>
           pending.length === 0 ? (
             <Card>
@@ -74,24 +101,38 @@ export function SuggestionsScreen() {
           ) : (
             <>
               <div className={styles.filters}>
-                <SearchInput
+                <SearchFilter
                   className={styles.search}
                   label="Buscar sugerencias"
                   placeholder="Buscar producto, código o proveedor"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
+                  initial={search}
+                  onSearch={(text) => {
+                    browse.set({ buscar: text })
                   }}
                 />
-                {pendingTotal > pending.length ? <p>Se muestran {pending.length} de {pendingTotal}. Aparecerán más al evaluarlas.</p> : null}
+                <Select
+                  label="Ordenar"
+                  hideLabel
+                  value={sort.value}
+                  onChange={(event) => {
+                    browse.set({ orden: event.target.value })
+                  }}
+                >
+                  {SORTS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              {visible.length === 0 ? (
+              <QueryView query={query} label="Cargando sugerencias">
+              {(data) => data.total === 0 ? (
                 <Card>
                   <EmptyState title="Ninguna sugerencia coincide" description="Prueba con otra búsqueda." />
                 </Card>
               ) : (
                 <div className={styles.layout}>
-                  <Card flush title={pluralize(visible.length, 'producto por evaluar', 'productos por evaluar')} description="De la solicitud más reciente a la más antigua">
+                  <Card flush title={pluralize(data.total, 'producto por evaluar', 'productos por evaluar')} description={sort.label}>
                     <ul role="list" className={styles.list}>
                       {visible.map((entry) => (
                         <li key={entry.id}>
@@ -115,38 +156,41 @@ export function SuggestionsScreen() {
                         </li>
                       ))}
                     </ul>
+                    <ListPager label="Paginación de sugerencias" list={browse} data={data} disabled={query.loading} />
                   </Card>
-                  {wide && selected ? (
+                  {wide && (selected ?? requestedId) !== undefined ? (
                     <Card className={styles.detail}>
-                      <SuggestionDetail key={selected.id} suggestion={selected} />
+                      {selected ? <SuggestionDetail key={selected.id} suggestion={selected} /> : requestedId !== undefined ? <LinkedDetail key={requestedId} id={requestedId} /> : null}
                     </Card>
                   ) : null}
                 </div>
               )}
+              </QueryView>
             </>
           )
         }
       </QueryView>
-      {!wide && requested ? (
+      {!wide && requestedId !== undefined && query.data ? (
         <Dialog
           open
           variant="sheet"
-          title={requested.product.name}
+          title={selected?.product.name ?? 'Sugerencia de compra'}
           className={styles.sheet}
           onOpenChange={(open) => {
             if (!open) select(null)
           }}
         >
-          <SuggestionDetail suggestion={requested} headingLevel="none" />
+          {selected ? <SuggestionDetail suggestion={selected} headingLevel="none" /> : <LinkedDetail id={requestedId} />}
         </Dialog>
       ) : null}
       {allowed && (requesting || initial) ? (
         <RequestDialog
           key={initial?.id ?? 'new'}
           initial={initial}
+          onSaved={query.reload}
           onClose={() => {
             setRequesting(false)
-            if (params.has('solicitar')) setParams({}, { replace: true })
+            if (params.has('solicitar')) set({ solicitar: null })
           }}
         />
       ) : null}

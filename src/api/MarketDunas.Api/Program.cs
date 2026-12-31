@@ -3,6 +3,7 @@ using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
 using MarketDunas.Api.Infrastructure.Security;
 using MarketDunas.Api.Modules.Access;
+using MarketDunas.Api.Modules.Audit;
 using MarketDunas.Api.Modules.Catalog;
 using MarketDunas.Api.Modules.CatalogImport;
 using MarketDunas.Api.Modules.Dashboard;
@@ -36,6 +37,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddAccessModule();
 builder.Services.AddCatalogModule();
 builder.Services.AddCatalogImportModule();
@@ -58,5 +60,6 @@ api.MapCatalogImportEndpoints();
 api.MapInventoryEndpoints();
 api.MapSuggestionEndpoints();
 api.MapDashboardEndpoints();
+api.MapAuditEndpoints();
 
 app.Run();

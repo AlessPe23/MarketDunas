@@ -22,6 +22,12 @@ describe('búsqueda', () => {
     expect(matchesSearch(aji, 'condimentos')).toBe(false)
   })
 
+  it('busca por código de barras sin confundirlo con el SKU', () => {
+    const item = makeItem({ id: 8, code: 'SKU-8', barcodes: ['7750000000011', 'X-55'] })
+    for (const query of ['7750000000011', '00011', 'x-55', 'sku-8']) expect(matchesSearch(item, query)).toBe(true)
+    expect(matchesSearch(item, '7750000000012')).toBe(false)
+  })
+
   it('una consulta solo con espacios equivale a vacía; caracteres especiales no rompen la búsqueda', () => {
     expect(filterItems(all, { ...EMPTY_FILTERS, query: ' \n\t ' })).toHaveLength(4)
     expect(matchesSearch(sugar, '([*\\')).toBe(false)

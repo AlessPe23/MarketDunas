@@ -30,6 +30,7 @@ La base se crea con seis unidades de medida (`und`, `kg`, `l`, `paq`, `caja`, `d
 | `ForecastStorage` | `ForecastRun`, `DemandForecast`, `ForecastMetric` |
 | `PurchaseSuggestions` | `SuggestionRequest`, `PurchaseSuggestion`, `SuggestionDecision` |
 | `InventoryAdjustments` | `StockAdjustment`, `StockAdjustmentLine`; origen y corrección en `StockMovement`; cuatro disparadores |
+| `BarcodesSessionsAndAudit` | `ProductBarcode`, `UserSession`, `AuditEntry` (con disparador de inmutabilidad); índice de `StockMovement` por fecha |
 
 ## Pruebas
 
@@ -53,8 +54,8 @@ Todas las rutas exigen sesión, salvo las de entrada. Las operaciones que modifi
 | `GET /products`, `GET /products/{id}` | Lista paginada con filtros y un producto | Sesión |
 | `POST /products`, `PUT /products/{id}`, `POST /products/{id}/activate`, `…/deactivate` | Mantener productos; las tres últimas exigen `version` | `catalog.manage` |
 | `GET, POST /categories`, `/suppliers`, `/units`; `PUT …/{id}` | Datos de apoyo | `catalog.manage` para modificar |
-| `POST /catalog-imports/preview`, `POST /catalog-imports?fileHash=` | Revisar un Excel y registrarlo | `catalog.import` |
-| `GET /goods-receipts`, `GET /stock-movements?productId=&kind=` | Entradas e historial | Sesión |
+| `POST /catalog-imports/preview`, `POST /catalog-imports?fileHash=&fileName=` | Revisar un Excel y registrarlo | `catalog.import` |
+| `GET /goods-receipts?supplierId=&from=&to=`, `GET /stock-movements?productId=&kind=&from=&to=` | Entradas e historial | Sesión |
 | `POST /goods-receipts` | Registrar mercadería recibida | `inventory.receive` |
 | `GET /stock-adjustments?status=&reason=`, `GET /stock-adjustments/{id}` | Solicitudes y su detalle con vista previa; los borradores, solo su autor | Sesión |
 | `POST /stock-adjustments`, `PUT /stock-adjustments/{id}`, `PUT, DELETE …/{id}/lines/{productId}`, `POST …/{id}/submit`, `…/discard` | Preparar y presentar lo propio | `inventory.adjust` |
@@ -62,13 +63,34 @@ Todas las rutas exigen sesión, salvo las de entrada. Las operaciones que modifi
 | `GET /stock-differences?reason=` | Diferencias de un motivo | Sesión |
 | `GET /stock-reconciliation` | Existencias que no coinciden con sus movimientos | `inventory.authorize` |
 | `GET /forecasts/status` | Estado del motor predictivo | Sesión |
-| `GET /purchase-suggestions?decided=` | Sugerencias y decisiones | Sesión |
+| `GET /purchase-suggestions?decided=&search=&sort=`, `GET /purchase-suggestions/{id}` | Sugerencias y decisiones; `sort`: `date`, `-date`, `name`, `-name` | Sesión |
+| `GET /purchase-suggestions/pending` | `id` y `productId` de todas las pendientes, sin paginar | Sesión |
 | `POST /purchase-suggestions/requests`, `POST /purchase-suggestions/{id}/decision` | Solicitar y decidir | `suggestions.manage` |
+| `GET /audit-log?type=&entityId=&from=&to=` | Historial de cambios completo | `access.manage` |
 | `GET /dashboard` | Indicadores calculados en SQL Server | Sesión |
 
 - Importes y cantidades son texto decimal (2 y 3 decimales). Un número JSON o más decimales se rechazan; nunca se redondea.
 - Los campos desconocidos se rechazan. Los errores usan `ProblemDetails` con `code` estable y, si corresponde, `errors` por campo.
 - `clientRequestId` hace que repetir una entrada o una solicitud no la duplique.
+
+- Las listas paginadas aceptan `page` y `pageSize` (hasta 200) y devuelven `items`, `page`, `pageSize` y `total`. `from` y `to` son días de Perú (`AAAA-MM-DD`), ambos incluidos.
+
+## Códigos de barras
+
+`Product.Code` es el SKU interno. Los códigos de barras van aparte, en `ProductBarcode`: un producto puede tener ninguno, uno o varios (hasta 20), y cada código pertenece a un solo producto. En la API son la lista `barcodes`; al editar, enviarla reemplaza todos los códigos y omitirla los conserva. Cada código identifica un producto, sin convertir cajas o paquetes a unidades: esa regla se definirá con ventas.
+
+Los códigos se guardan tal como llegan. Su clase se calcula (`Barcode.Classify`) y se puede filtrar en el catálogo:
+
+- **GS1:** 8, 12, 13 o 14 dígitos con dígito de control correcto.
+- **Interno:** cualquier otro formato, o un prefijo que GS1 reserva para uso interno (02, 04, 20 a 29; en 8 dígitos, 0 y 2).
+- **Dígito no GS1:** tiene la longitud de un GS1, pero el último dígito no coincide. Se acepta, porque puede ser interno, y queda identificado.
+
+## Sesiones e historial
+
+- La cookie lleva el identificador de una fila de `UserSession`, que se comprueba en cada solicitud. Cerrar sesión, cambiar o restablecer la contraseña y desactivar la cuenta la cierran en el servidor. Las cookies anteriores a este cambio obligan a entrar otra vez.
+- `MarketDunasDbContext.SaveChangesAsync` registra en `AuditEntry` los cambios de productos, cuentas y roles, en la misma transacción. Un cambio hecho con SQL directo o con `ExecuteUpdate` no queda registrado. De una contraseña solo consta que cambió. Categorías, proveedores y unidades no se registran.
+- **Acceso al historial (provisional, revisar con D9):** solo lo consulta, completo, quien tiene `access.manage`; hoy, el rol «Administrador». El rol «Encargado» no tiene acceso. No darle ese permiso mientras no se definan los perfiles.
+- La migración `BarcodesSessionsAndAudit` no se revierte si ya hay códigos de barras o historial.
 
 ## Existencias
 
@@ -90,7 +112,7 @@ Una existencia solo cambia con un movimiento que tiene origen: una recepción o 
 
 ## Importación del Excel
 
-Se hace desde **Catálogo → Importar desde Excel**. Primero se revisa sin guardar y después se confirma el mismo archivo (se compara su huella). No se importan existencias, costos ni márgenes. Un código ya registrado se conserva sin cambios. El archivo no se guarda en ninguna parte y **no debe copiarse al repositorio, que es público**.
+Se hace desde **Catálogo → Importar desde Excel**. Primero se revisa sin guardar y después se confirma el mismo archivo (se compara su huella). No se importan existencias, costos ni márgenes. De un SKU ya registrado solo se completa el código de barras si no tiene ninguno; lo demás no cambia. Un código de barras inválido, repetido en el archivo o de otro producto no se importa y se avisa. En el historial quedan el nombre del archivo, su huella, quién lo importó y los totales. El archivo no se guarda en ninguna parte y **no debe copiarse al repositorio, que es público**.
 
 Se cuenta por `kg` lo que termina en «X KG» sin número; el resto, por `und`. Ampliar las unidades: **Catálogo → Unidades**, o `POST /units`. Un producto con movimientos ya no puede cambiar de unidad.
 

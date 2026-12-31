@@ -16,6 +16,18 @@ public sealed class User
     public ICollection<UserRole> UserRoles { get; } = [];
 }
 
+/// <summary>
+/// Sesión abierta. La cookie solo lleva su identificador: al cerrarla aquí, ninguna copia de esa cookie vuelve a servir.
+/// </summary>
+public sealed class UserSession
+{
+    public Guid Id { get; set; }
+    public int UserId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
+    public User? User { get; set; }
+}
+
 public sealed class Role
 {
     public int Id { get; set; }

@@ -33,8 +33,10 @@ export interface Supplier {
 /** Identidad y datos de catálogo del producto. Los campos opcionales pueden faltar sin invalidar el registro. */
 export interface Product {
   id: ProductId
-  /** Código interno. No es un código de barras. */
+  /** Código interno (SKU). No es un código de barras. */
   code: string
+  /** Códigos de barras del envase: ninguno, uno o varios. Cada uno pertenece a un solo producto. */
+  barcodes: readonly string[]
   name: string
   brand: string | null
   /** Presentación comercial («Bolsa 5 kg»). */
@@ -72,6 +74,7 @@ export interface InventoryCatalog {
 export interface InventoryItem {
   id: ProductId
   code: string
+  barcodes: readonly string[]
   name: string
   brand: string | null
   presentation: string | null

@@ -1,14 +1,13 @@
 import { createContext, useContext } from 'react'
 import type { Query } from '@/shared/api/useQuery'
-import type { Page } from '@/shared/api/client'
-import type { Outcome, Suggestion, SuggestionRecord } from '../domain/model'
+import type { Outcome, PendingSuggestion } from '../domain/model'
 
 export interface SuggestionsApi {
-  /** Sugerencias sin decisión, de la más reciente a la más antigua. */
-  pending: readonly Suggestion[]
-  /** Total en el servidor: puede superar a las que se cargaron. */
-  pendingTotal: number
-  query: Query<Page<SuggestionRecord>>
+  /** Todas las sugerencias sin decisión, de la más reciente a la más antigua. El detalle se lee por páginas o una a una. */
+  pending: readonly PendingSuggestion[]
+  /** Sugerencia pendiente más reciente de cada producto. */
+  pendingByProduct: ReadonlyMap<number, number>
+  query: Query<readonly PendingSuggestion[]>
   /** Pide sugerencias para esos productos. Lanza `ApiError` si no se guardó. */
   request: (clientRequestId: string, productIds: readonly number[]) => Promise<void>
   /** Guarda la decisión. No emite órdenes de compra ni contacta al proveedor. */

@@ -5,7 +5,7 @@ const valid = {
   units: [{ code: 'und', name: 'Unidad', symbol: 'und', allowsFractions: false }],
   categories: [{ id: 1, name: 'Abarrotes' }],
   suppliers: [{ id: 1, name: 'Proveedor Demo', leadTimeDays: null, isActive: true }],
-  products: [{ id: 1, code: 'DEMO-1', name: 'Producto', brand: null, categoryId: 1, unitCode: 'und', supplierId: null, purchasePrice: null, salePrice: '2.50', isActive: true, version: 'AAAA' }],
+  products: [{ id: 1, code: 'DEMO-1', barcodes: ['775'], name: 'Producto', brand: null, categoryId: 1, unitCode: 'und', supplierId: null, purchasePrice: null, salePrice: '2.50', isActive: true, version: 'AAAA' }],
   stock: [{ productId: 1, quantity: '5', updatedAt: '2026-01-01T00:00:00Z' }],
 }
 
@@ -30,13 +30,13 @@ describe('parseInventoryCatalog', () => {
   })
 
   it('rechaza tipos incorrectos en identificadores y textos', () => {
-    const result = parseInventoryCatalog({ ...valid, products: [{ ...valid.products[0], id: '1', name: 12, categoryId: 1.5 }] })
+    const result = parseInventoryCatalog({ ...valid, products: [{ ...valid.products[0], id: '1', name: 12, categoryId: 1.5, barcodes: [775] }] })
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.issues.map((issue) => issue.path)).toEqual(['products[0].id', 'products[0].name', 'products[0].categoryId'])
+    if (!result.ok) expect(result.issues.map((issue) => issue.path)).toEqual(['products[0].id', 'products[0].barcodes', 'products[0].name', 'products[0].categoryId'])
   })
 
   it('trata los campos opcionales ausentes como nulos', () => {
-    const partial = { id: 1, code: 'DEMO-1', name: 'Producto', categoryId: 1, unitCode: 'und', purchasePrice: null, salePrice: '2.50', isActive: true, version: 'AAAA' }
+    const partial = { id: 1, code: 'DEMO-1', barcodes: ['775'], name: 'Producto', categoryId: 1, unitCode: 'und', purchasePrice: null, salePrice: '2.50', isActive: true, version: 'AAAA' }
     const result = parseInventoryCatalog({ ...valid, products: [partial] })
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.catalog.products[0]).toMatchObject({ brand: null, supplierId: null })

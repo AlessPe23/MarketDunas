@@ -12,7 +12,8 @@ public sealed record ProductInput(
     string UnitCode,
     int? SupplierId,
     decimal? PurchasePrice,
-    decimal? SalePrice)
+    decimal? SalePrice,
+    IReadOnlyList<string>? Barcodes)
 {
     /// <summary>Valida el formato. Devuelve los errores por campo; si no hay ninguno, <paramref name="input"/> tiene valor.</summary>
     public static FieldErrors Validate(ProductRequest request, out ProductInput? input)
@@ -25,10 +26,11 @@ public sealed record ProductInput(
         var presentation = errors.Optional("presentation", request.Presentation, CatalogLimits.Presentation);
         var purchasePrice = Price("purchasePrice", request.PurchasePrice);
         var salePrice = Price("salePrice", request.SalePrice);
+        var barcodes = Barcode.ReadList(request.Barcodes, errors);
 
         input = errors.Count > 0
             ? null
-            : new ProductInput(code, name, brand, presentation, request.CategoryId, unitCode, request.SupplierId, purchasePrice, salePrice);
+            : new ProductInput(code, name, brand, presentation, request.CategoryId, unitCode, request.SupplierId, purchasePrice, salePrice, barcodes);
         return errors;
 
         decimal? Price(string field, string? value)

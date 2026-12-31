@@ -18,7 +18,7 @@ interface NavListProps {
 /** Lista de navegación compartida por la barra lateral y el cajón móvil. */
 export function NavList({ collapsed, showDesignSystem, counts, onNavigate }: NavListProps) {
   const { can } = useSession()
-  const allowed = (item: NavItem) => item.permission === undefined || can(item.permission)
+  const allowed = (item: NavItem) => item.permissions === undefined || item.permissions.some(can)
   const groups = NAV_GROUPS.filter((group) => group.items.some(allowed))
   const renderItem = (item: NavItem) => {
     const Icon = item.icon

@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 /** Vistas de la aplicación que se recorren en las comprobaciones generales. */
-export const VIEWS = ['/', '/inventario', '/entradas', '/ajustes', '/ajustes/1', '/ajustes/2', '/ajustes/3', '/autorizaciones', '/diferencias', '/movimientos', '/catalogo', '/catalogo/importar', '/sugerencias', '/evaluacion', '/evaluacion?vista=anteriores', '/reposicion', '/indicadores', '/accesos'] as const
+export const VIEWS = ['/', '/inventario', '/entradas', '/ajustes', '/ajustes/1', '/ajustes/2', '/ajustes/3', '/autorizaciones', '/diferencias', '/movimientos', '/catalogo', '/catalogo/importar', '/sugerencias', '/evaluacion', '/evaluacion?vista=anteriores', '/reposicion', '/indicadores', '/accesos', '/historial'] as const
 
 export const SEEDED_PRODUCTS = 60
 /** Los primeros de la lista reciben una entrada; el resto queda sin existencia registrada. */

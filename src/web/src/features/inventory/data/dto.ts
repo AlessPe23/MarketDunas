@@ -72,6 +72,13 @@ class Reader {
     return null
   }
 
+  strings(source: Raw, key: string, path: string): string[] {
+    const value: unknown = source[key]
+    if (Array.isArray(value) && value.every((entry): entry is string => typeof entry === 'string')) return value
+    this.issues.push({ path: `${path}.${key}`, message: 'Se esperaba una lista de textos.' })
+    return []
+  }
+
   list<T>(source: Raw, key: string, build: (item: Raw, path: string) => T): T[] {
     const value = source[key]
     if (!Array.isArray(value)) {
@@ -105,6 +112,7 @@ export function parseInventoryCatalog(input: unknown): ParseResult {
   const products = read.list<Product>(input, 'products', (item, path) => ({
     id: read.integer(item, 'id', path),
     code: read.string(item, 'code', path),
+    barcodes: read.strings(item, 'barcodes', path),
     name: read.string(item, 'name', path),
     brand: read.nullableString(item, 'brand', path),
     presentation: read.nullableString(item, 'presentation', path),

@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import { Button, Dialog, FormAlert, Input, Select, useToast } from '@/design-system'
+import { Button, Dialog, FormAlert, Input, Select, Textarea, useToast } from '@/design-system'
 import type { Product } from '@/features/inventory/domain/model'
 import { useSubmit } from '@/shared/api/useSubmit'
+import { barcodeKind, parseBarcodes } from '../domain/barcode'
 import { LIMITS, toDraft, toFormValues, validateProduct } from '../domain/productForm'
 import type { ProductFormValues } from '../domain/productForm'
 import { useCatalog } from '../state/catalogContext'
@@ -24,6 +25,7 @@ export function ProductFormDialog({ product, onClose }: ProductFormDialogProps) 
   const [values, setValues] = useState<ProductFormValues>(() => toFormValues(product))
   const [submitted, setSubmitted] = useState(false)
   const errors = submitted ? validateProduct(values, catalog.products, product?.id ?? null) : {}
+  const doubtful = parseBarcodes(values.barcodes).filter((code) => barcodeKind(code) === 'wrongCheckDigit')
   const errorCount = Object.keys(errors).length
 
   const bind = (field: keyof ProductFormValues) => ({
@@ -92,8 +94,19 @@ export function ProductFormDialog({ product, onClose }: ProductFormDialogProps) 
         ) : null}
         <fieldset className={styles.section}>
           <legend>Identificación</legend>
-          <Input label="Código *" placeholder="Ejemplo: ABA-017" autoComplete="off" hint={`Hasta ${LIMITS.code} caracteres, sin repetir.`} {...bind('code')} />
+          <Input label="Código interno (SKU) *" placeholder="Ejemplo: ABA-017" autoComplete="off" hint={`Hasta ${LIMITS.code} caracteres, sin repetir.`} {...bind('code')} />
           <Input label="Marca" autoComplete="off" {...bind('brand')} />
+          <Textarea
+            label="Códigos de barras"
+            rows={2}
+            className={styles.full}
+            hint={
+              doubtful.length > 0
+                ? `Comprueba con el envase: el último dígito de ${doubtful.join(', ')} no coincide con el estándar. Puedes guardarlo si es un código interno.`
+                : 'Opcional. Uno por línea; puedes usar el lector.'
+            }
+            {...bind('barcodes')}
+          />
           <Input label="Nombre *" placeholder="Ejemplo: Leche entera lata 390 g" autoComplete="off" className={styles.full} {...bind('name')} />
           <Input label="Presentación" placeholder="Ejemplo: Lata 390 g" autoComplete="off" className={styles.full} {...bind('presentation')} />
         </fieldset>

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using MarketDunas.Api.Infrastructure.Security;
 using MarketDunas.Api.Modules.Access;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,7 +44,7 @@ public sealed class AccessApiTests(TestApi api)
     public async Task Sin_sesion_no_se_consulta_nada()
     {
         var client = api.CreateAppClient();
-        foreach (var path in new[] { "inventory/catalog", "products", "stock-movements", "goods-receipts", "purchase-suggestions", "dashboard", "forecasts/status", "users" })
+        foreach (var path in new[] { "inventory/catalog", "products", "stock-movements", "goods-receipts", "purchase-suggestions", "purchase-suggestions/pending", "dashboard", "forecasts/status", "users", "audit-log" })
         {
             await ApiAssert.ProblemAsync(client.GetAsync($"/api/v1/{path}", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
         }
@@ -107,6 +108,52 @@ public sealed class AccessApiTests(TestApi api)
         await ApiAssert.OkAsync(client.PostAsJsonAsync("/api/v1/auth/password", new { currentPassword = api.Password, newPassword }, Cancel));
         await ApiAssert.OkAsync(client.GetAsync("/api/v1/dashboard", Cancel));
         await ApiAssert.ProblemAsync(other.GetAsync("/api/v1/dashboard", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+    }
+
+    [Fact]
+    public async Task Cerrar_sesion_invalida_una_copia_de_la_cookie_y_solo_esa_sesion()
+    {
+        var (_, name, userId, _) = await api.CreateUserAsync();
+        var other = await api.CreateSignedInClientAsync(name);
+        var login = await api.CreateAppClient().PostAsJsonAsync("/api/v1/auth/login", new { userName = name, password = api.Password }, Cancel);
+        var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie")).Split(';')[0];
+        await ApiAssert.OkAsync(WithCookie(cookie).GetAsync("/api/v1/dashboard", Cancel));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WithCookie(cookie).PostAsync("/api/v1/auth/logout", null, Cancel)).StatusCode);
+        await ApiAssert.ProblemAsync(WithCookie(cookie).GetAsync("/api/v1/dashboard", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+        Assert.Null((await ApiAssert.OkAsync(WithCookie(cookie).GetAsync("/api/v1/auth/session", Cancel)))["user"]);
+        await ApiAssert.OkAsync(other.GetAsync("/api/v1/dashboard", Cancel));
+        // Cerrar una sesión que ya no existe no es un error.
+        Assert.Equal(HttpStatusCode.NoContent, (await WithCookie(cookie).PostAsync("/api/v1/auth/logout", null, Cancel)).StatusCode);
+
+        // Volver a activar una cuenta desactivada no revive sus sesiones.
+        var admin = api.CreateAdminClient();
+        var roleIds = (await ApiAssert.OkAsync(admin.GetAsync("/api/v1/users", Cancel))).AsArray().Single(user => (int)user!["id"]! == userId)!["roleIds"]!.ToJsonString();
+        foreach (var isActive in new[] { "false", "true" })
+        {
+            await ApiAssert.OkAsync(admin.PutAsync($"/api/v1/users/{userId}", new StringContent($"{{\"displayName\":\"Cuenta\",\"isActive\":{isActive},\"roleIds\":{roleIds}}}", System.Text.Encoding.UTF8, "application/json"), Cancel));
+        }
+
+        await ApiAssert.ProblemAsync(other.GetAsync("/api/v1/dashboard", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+
+        HttpClient WithCookie(string value)
+        {
+            var client = api.CreateDefaultClient();
+            client.DefaultRequestHeaders.Add(RequestOriginGuard.Header, "1");
+            client.DefaultRequestHeaders.Add("Cookie", value);
+            return client;
+        }
+    }
+
+    [Fact]
+    public async Task Restablecer_la_contrasena_cierra_todas_las_sesiones_y_permite_entrar_con_la_nueva()
+    {
+        var (client, name, userId, _) = await api.CreateUserAsync();
+        var newPassword = $"nueva-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.NoContent, (await api.CreateAdminClient().PostAsJsonAsync($"/api/v1/users/{userId}/password", new { newPassword }, Cancel)).StatusCode);
+        await ApiAssert.ProblemAsync(client.GetAsync("/api/v1/dashboard", Cancel), HttpStatusCode.Unauthorized, "not_authenticated");
+        Assert.Equal(0, await api.WithDbAsync(db => db.UserSessions.CountAsync(session => session.UserId == userId && session.EndedAt == null)));
+        await ApiAssert.OkAsync(api.CreateAppClient().PostAsJsonAsync("/api/v1/auth/login", new { userName = name, password = newPassword }, Cancel));
     }
 
     [Fact]

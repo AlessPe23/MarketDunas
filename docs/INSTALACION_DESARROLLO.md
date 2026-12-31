@@ -74,7 +74,7 @@ El script crea `MarketDunas_Dev_Companero`. Comprueba la huella y la integridad,
 | `-Servidor` | Instancia de SQL Server | `localhost` |
 | `-Sha256` | Huella esperada | Sin comparar |
 
-Debe terminar con 2618 productos, 121 categorías, 6 unidades, 2 roles, 0 cuentas y la migración `20261230042345_InventoryAdjustments`.
+Debe terminar con 2618 productos, 121 categorías, 6 unidades, 2 roles, 0 cuentas y la migración `20261230042345_InventoryAdjustments`. Si tu código trae migraciones posteriores al respaldo, aplícalas a tu base restaurada antes de abrir la aplicación (ver `src/api/README.md`).
 
 <details>
 <summary>Restaurar a mano desde SQL Server Management Studio</summary>

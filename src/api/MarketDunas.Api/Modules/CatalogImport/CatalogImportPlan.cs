@@ -6,8 +6,8 @@ using MarketDunas.Api.Modules.Catalog;
 
 namespace MarketDunas.Api.Modules.CatalogImport;
 
-/// <summary>Producto listo para registrarse. <c>Category</c> es el nombre; nulo si el archivo no lo indica.</summary>
-public sealed record ImportedProduct(int Row, string Code, string Name, string? Brand, string? Category, string UnitCode, decimal? SalePrice);
+/// <summary>Producto listo para registrarse. <c>Category</c> es el nombre; nulo si el archivo no lo indica. El código de barras nunca se deduce del SKU.</summary>
+public sealed record ImportedProduct(int Row, string Code, string Name, string? Brand, string? Category, string UnitCode, decimal? SalePrice, string? Barcode);
 
 public sealed record ImportIssue(int Row, string? Code, string? Name, string Message);
 
@@ -43,6 +43,7 @@ public sealed partial record CatalogImportPlan(
         var warnings = new List<ImportIssue>();
         var codes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var names = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var barcodeRows = data.Where(row => Cell(row, "sku").Length > 0).ToLookup(row => Cell(row, "código de barras"), row => row.Number, StringComparer.OrdinalIgnoreCase);
         foreach (var row in data)
         {
             var code = Cell(row, "sku");
@@ -83,7 +84,8 @@ public sealed partial record CatalogImportPlan(
                 brand = null;
             }
 
-            products.Add(new ImportedProduct(row.Number, code, name, brand, type.Length == 0 ? null : categories[type], unit, ReadPrice(Cell(row, "precio venta bruto"), Warn)));
+            products.Add(new ImportedProduct(row.Number, code, name, brand, type.Length == 0 ? null : categories[type], unit, ReadPrice(Cell(row, "precio venta bruto"), Warn),
+                ReadBarcode(Cell(row, "código de barras"), row.Number, barcodeRows, Warn)));
         }
 
         return new CatalogImportPlan(data.Count, products, rejected, warnings, merged);
@@ -99,7 +101,8 @@ public sealed partial record CatalogImportPlan(
             var columns = new Dictionary<string, string>();
             foreach (var (letter, text) in rows[index].Cells)
             {
-                columns.TryAdd(FieldErrors.Collapse(text).ToLowerInvariant(), letter);
+                var title = FieldErrors.Collapse(text).ToLowerInvariant();
+                columns.TryAdd(title == "codigo de barras" ? "código de barras" : title, letter);
             }
 
             if (columns.ContainsKey("sku") && columns.ContainsKey("producto") && columns.ContainsKey("variante"))
@@ -131,6 +134,35 @@ public sealed partial record CatalogImportPlan(
 
         warn(text.Length == 0 ? "Sin precio de venta." : "El precio de venta no es válido y no se importa.");
         return null;
+    }
+
+    /// <summary>Un código que no se puede atribuir con seguridad a un producto no se importa: se informa para verificarlo.</summary>
+    private static string? ReadBarcode(string text, int row, ILookup<string, int> rows, Action<string> warn)
+    {
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        if (Barcode.Problem(text) is { } problem)
+        {
+            warn($"El código de barras no es válido y no se importa. {problem}");
+            return null;
+        }
+
+        var others = rows[text].Where(other => other != row).ToList();
+        if (others.Count > 0)
+        {
+            warn($"El código de barras {text} también figura en la fila {others[0]}. No se asigna a ninguno.");
+            return null;
+        }
+
+        if (text.Contains(' ') || (text.Contains('.') && TryNumber(text, out _)))
+        {
+            warn($"El código de barras «{text}» tiene un formato poco común. Se importa tal como está: compruébalo con el envase.");
+        }
+
+        return text;
     }
 
     private static bool TryNumber(string text, out decimal value) => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);

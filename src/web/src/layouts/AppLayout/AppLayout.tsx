@@ -32,7 +32,7 @@ export function AppLayout() {
   const expanded = useMediaQuery(MEDIA.sidebarExpanded)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const { pathname } = useLocation()
-  const { pendingTotal } = useSuggestions()
+  const { pending } = useSuggestions()
   const navigationType = useNavigationType()
 
   // Al cambiar de vista se empieza arriba; con atrás/adelante y al recargar, el navegador repone la posición.
@@ -45,7 +45,7 @@ export function AppLayout() {
   const showDesignSystem = import.meta.env.DEV
   const group = NAV_GROUPS.find((entry) => entry.items.some((item) => item.path === pathname))
   const current = group?.items.find((item) => item.path === pathname)
-  const navCounts = { evaluation: pendingTotal }
+  const navCounts = { evaluation: pending.length }
 
   return (
     <div className={styles.shell}>

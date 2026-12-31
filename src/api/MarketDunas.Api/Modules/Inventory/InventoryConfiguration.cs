@@ -36,6 +36,7 @@ public sealed class StockMovementConfiguration : IEntityTypeConfiguration<StockM
         builder.Property(movement => movement.BalanceAfter).HasPrecision(18, 3);
         builder.HasIndex(movement => movement.GoodsReceiptLineId).IsUnique().HasDatabaseName("UX_StockMovement_ReceiptLine").HasFilter("[GoodsReceiptLineId] IS NOT NULL");
         builder.HasIndex(movement => new { movement.ProductId, movement.Id }).HasDatabaseName("IX_StockMovement_Product");
+        builder.HasIndex(movement => movement.OccurredAt).HasDatabaseName("IX_StockMovement_OccurredAt");
         builder.HasAlternateKey(movement => new { movement.Id, movement.ProductId }).HasName("UQ_StockMovement_Id_Product");
         builder.HasIndex(movement => movement.StockAdjustmentLineId).IsUnique().HasDatabaseName("UX_StockMovement_AdjustmentLine").HasFilter("[StockAdjustmentLineId] IS NOT NULL");
         builder.HasIndex(movement => movement.ProductId).IsUnique().HasDatabaseName("UX_StockMovement_InitialLoad").HasFilter("[Type] = 'carga_inicial'");

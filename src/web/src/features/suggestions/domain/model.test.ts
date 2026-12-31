@@ -1,12 +1,16 @@
 import { expect, test } from 'vitest'
 import { UNIT_UND, makeItem } from '@/features/inventory/domain/testing'
-import { quantityError, reasonText, statusOf, withProducts } from './model'
+import { latestByProduct, quantityError, reasonText, statusOf, withProducts } from './model'
 import type { SuggestionRecord } from './model'
 
 const record: SuggestionRecord = { id: 1, requestId: 1, requestedAt: '2026-12-29T15:00:00Z', requestedBy: 'Prueba', productId: 7, stockAtCalculation: null, leadTimeDays: null, suggestedQuantity: null, unavailableReason: 'sin_pronostico', forecast: null, decision: null }
 
 test('une cada sugerencia con su producto del catálogo', () => {
   expect(withProducts([record, { ...record, id: 2, productId: 99 }], [makeItem({ id: 7, name: 'Arroz' })])).toMatchObject([{ id: 1, product: { name: 'Arroz' } }])
+})
+
+test('de un producto con varias pendientes usa la más reciente', () => {
+  expect([...latestByProduct([{ id: 9, productId: 1 }, { id: 5, productId: 2 }, { id: 3, productId: 1 }])].sort()).toEqual([[1, 9], [2, 5]])
 })
 
 test('el estado sale de la decisión guardada', () => {

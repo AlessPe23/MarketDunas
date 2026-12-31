@@ -23,11 +23,11 @@ export function hasActiveFilters(filters: InventoryFilters): boolean {
   return normalizeText(filters.query) !== '' || filters.states.size > 0 || filters.supplier !== '' || filters.categoryId !== null
 }
 
-/** Búsqueda por nombre, código, marca o proveedor: recorta y colapsa espacios; una consulta solo con espacios equivale a vacía. */
+/** Búsqueda por nombre, código (SKU), código de barras, marca o proveedor: recorta y colapsa espacios; una consulta solo con espacios equivale a vacía. */
 export function matchesSearch(item: InventoryItem, query: string): boolean {
   const normalized = normalizeText(query)
   if (!normalized) return true
-  return [item.name, item.code, item.brand, item.supplier?.name].some((field) => normalizeText(field).includes(normalized))
+  return [item.name, item.code, item.brand, item.supplier?.name, ...item.barcodes].some((field) => normalizeText(field).includes(normalized))
 }
 
 /** Aplica búsqueda + proveedor + categoría (base de los conteos del indicador de estados). */

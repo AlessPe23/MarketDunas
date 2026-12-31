@@ -13,7 +13,7 @@ import styles from './RequestDialog.module.css'
 const MAX_PRODUCTS = 200
 
 /** Elige los productos por evaluar. El servidor guarda la solicitud con la existencia y el pronóstico vigentes. */
-export function RequestDialog({ initial, onClose }: { initial: InventoryItem | null; onClose: () => void }) {
+export function RequestDialog({ initial, onSaved, onClose }: { initial: InventoryItem | null; onSaved: () => void; onClose: () => void }) {
   const { activeItems } = useCatalog()
   const { request } = useSuggestions()
   const { notify } = useToast()
@@ -27,6 +27,7 @@ export function RequestDialog({ initial, onClose }: { initial: InventoryItem | n
     submit(async () => {
       await request(clientRequestId, [...ids])
       notify({ title: 'Solicitud registrada', description: `${pluralize(ids.size, 'producto', 'productos')} por evaluar.` })
+      onSaved()
       onClose()
     })
   }

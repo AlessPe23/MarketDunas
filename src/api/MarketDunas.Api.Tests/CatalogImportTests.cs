@@ -66,6 +66,71 @@ public sealed class CatalogImportTests(TestApi api)
     }
 
     [Fact]
+    public void Lee_el_codigo_de_barras_sin_deducirlo_del_sku_y_aparta_los_dudosos()
+    {
+        string[] header = ["SKU", "Producto", "Variante", "Código de Barras"];
+        var plan = CatalogImportPlan.Build(XlsxReader.Read(new MemoryStream(Workbook([
+            header, ["B1", "P", "UNO", "7750000000011"], ["B2", "P", "DOS", ""], ["B3", "P", "TRES", "7.75E+12"],
+            ["B4", "P", "CUATRO", "111"], ["B5", "P", "CINCO", "111"], ["B6", "P", "SEIS", "B6"], ["B7", "P", "SIETE", "12 A"]]))));
+        Assert.Equal(["7750000000011", null, null, null, null, "B6", "12 A"], plan.Products.Select(product => product.Barcode));
+        Assert.Equal([4, 5, 6, 8], plan.Warnings.Where(issue => issue.Message.Contains("código de barras", StringComparison.Ordinal)).Select(issue => issue.Row));
+        Assert.All(Plan(["", "P", "SIN COLUMNA", "C1", "1", "1", "1"]).Products, product => Assert.Null(product.Barcode));
+    }
+
+    [Fact]
+    public async Task Volver_a_importar_solo_completa_los_codigos_de_barras_que_faltan()
+    {
+        string[] header = [.. Header, "Código de barras"];
+        var codes = Enumerable.Range(0, 4).Select(_ => CatalogData.NewCode()).ToArray();
+        var bars = Enumerable.Range(0, 4).Select(_ => $"8{Random.Shared.NextInt64(1_000_000_000_000_000, 9_999_999_999_999_999)}").ToArray();
+        byte[] File(Func<int, string> bar, string price) =>
+            Workbook([header, .. codes.Select((code, index) => new[] { "Cat", "MARCA", $"ITEM {index}", code, "1", "1", price, bar(index) })]);
+
+        // Primera carga, sin códigos de barras: así quedó el catálogo antes de este cambio.
+        await ImportAsync(File(_ => "", "5"), "a.xlsx");
+        await api.WithDbAsync(async db =>
+        {
+            var second = await db.Products.Include(product => product.Barcodes).SingleAsync(product => product.Code == codes[1]);
+            second.Barcodes.Add(new() { Code = $"{bars[1]}0" });
+            // El código que el archivo da al tercero ya es del cuarto.
+            var fourth = await db.Products.Include(product => product.Barcodes).SingleAsync(product => product.Code == codes[3]);
+            fourth.Barcodes.Add(new() { Code = bars[2] });
+            await db.SaveChangesAsync(Cancel);
+        });
+        var before = await SnapshotAsync();
+
+        var result = await ImportAsync(File(index => bars[index], "9.99"), "C:\\carpeta\\stock.xlsx");
+        Assert.Equal(0, (int)result["imported"]!);
+        Assert.Equal((4, 0, 1), ((int)result["barcodes"]!["inFile"]!, (int)result["barcodes"]!["forNew"]!, (int)result["barcodes"]!["forRegistered"]!));
+        Assert.Equal(3, result["warnings"]!.AsArray().Count);
+        var after = await SnapshotAsync();
+        Assert.Equal(before.Select(item => (item.Code, item.Name, item.SalePrice)), after.Select(item => (item.Code, item.Name, item.SalePrice)));
+        Assert.Equal([bars[0], $"{bars[1]}0", "", bars[2]], after.Select(item => item.Barcodes));
+
+        // El historial dice quién importó qué archivo y enlaza el cambio del producto.
+        var import = (await ApiAssert.OkAsync(_client.GetAsync("/api/v1/audit-log?type=importacion&pageSize=200", Cancel)))["items"]!.AsArray()
+            .First(entry => (string?)entry!["changes"]![0]!["to"] == (string?)result["fileHash"])!;
+        Assert.Equal("stock.xlsx", (string?)import["entityLabel"]);
+        Assert.Equal("Administración de prueba", (string?)import["userName"]);
+        var history = await ApiAssert.OkAsync(_client.GetAsync($"/api/v1/audit-log?type=producto&entityId={after[0].Id}", Cancel));
+        Assert.Equal("stock.xlsx", (string?)history["items"]![0]!["importFile"]);
+        Assert.Equal($"[{{\"field\":\"barcodes\",\"from\":null,\"to\":\"{bars[0]}\"}}]", history["items"]![0]!["changes"]!.ToJsonString());
+
+        async Task<JsonNode> ImportAsync(byte[] file, string name)
+        {
+            var preview = await ApiAssert.OkAsync(PostAsync("/preview", file));
+            return await ApiAssert.OkAsync(PostAsync($"?fileHash={preview["fileHash"]}&fileName={Uri.EscapeDataString(name)}", file));
+        }
+
+        Task<List<(int Id, string Code, string Name, decimal? SalePrice, string Barcodes)>> SnapshotAsync() => api.WithDbAsync(async db =>
+        {
+            var products = await db.Products.Include(product => product.Barcodes).Where(product => codes.Contains(product.Code)).ToListAsync(Cancel);
+            return codes.Select(code => products.Single(product => product.Code == code))
+                .Select(product => (product.Id, product.Code, product.Name, product.SalePrice, string.Join(",", product.Barcodes.Select(barcode => barcode.Code)))).ToList();
+        });
+    }
+
+    [Fact]
     public async Task Rechaza_archivos_que_no_son_un_reporte_de_productos()
     {
         await ApiAssert.ProblemAsync(PostAsync("/preview", Encoding.UTF8.GetBytes("hola")), HttpStatusCode.UnprocessableEntity, "unreadable_file");

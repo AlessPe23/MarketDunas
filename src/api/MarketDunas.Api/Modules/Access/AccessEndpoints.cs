@@ -39,8 +39,9 @@ public static class AccessEndpoints
             await OpenSessionAsync(await service.SetupAsync(request, cancellationToken), db, context, cancellationToken)).AllowAnonymous();
         auth.MapPost("/login", async (LoginRequest request, AccessService service, MarketDunasDbContext db, HttpContext context, CancellationToken cancellationToken) =>
             await OpenSessionAsync(await service.LoginAsync(request, cancellationToken), db, context, cancellationToken)).AllowAnonymous();
-        auth.MapPost("/logout", async (HttpContext context) =>
+        auth.MapPost("/logout", async (HttpContext context, MarketDunasDbContext db, TimeProvider clock, CancellationToken cancellationToken) =>
         {
+            await SessionCookies.EndAsync(context, db, clock, cancellationToken);
             await context.SignOutAsync();
             return TypedResults.NoContent();
         }).AllowAnonymous();
@@ -82,7 +83,7 @@ public static class AccessEndpoints
             return result.Problem!;
         }
 
-        await SessionCookies.SignInAsync(context, user);
+        await SessionCookies.SignInAsync(context, db, context.RequestServices.GetRequiredService<TimeProvider>(), user, cancellationToken);
         return TypedResults.Ok(new SessionResponse(false, await SessionUserAsync(db, user.Id, cancellationToken)));
     }
 

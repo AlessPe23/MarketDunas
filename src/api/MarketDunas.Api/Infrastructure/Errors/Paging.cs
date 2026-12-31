@@ -28,15 +28,21 @@ public static class Paging
 
     public static ProblemHttpResult ToQueryProblem(this FieldErrors errors) => errors.ToProblem("invalid_query", "Hay parámetros de consulta que corregir.");
 
-    /// <summary>Cuenta y lee la página pedida. <paramref name="ordered"/> debe traer un orden estable.</summary>
+    /// <summary>Cuenta y lee la página pedida. <paramref name="ordered"/> debe traer un orden estable; <paramref name="otherErrors"/> son los de sus filtros.</summary>
     public static async Task<IResult> PageAsync<TRow, TItem>(
         this IQueryable<TRow> ordered,
         int page,
         int pageSize,
         Func<IQueryable<TRow>, CancellationToken, Task<List<TItem>>> read,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        FieldErrors? otherErrors = null)
     {
         var errors = Validate(page, pageSize);
+        foreach (var (field, message) in otherErrors ?? [])
+        {
+            errors[field] = message;
+        }
+
         return errors.Count > 0
             ? errors.ToQueryProblem()
             : TypedResults.Ok(new PageResponse<TItem>(

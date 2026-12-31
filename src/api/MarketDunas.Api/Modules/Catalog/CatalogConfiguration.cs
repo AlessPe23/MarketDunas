@@ -9,6 +9,8 @@ namespace MarketDunas.Api.Modules.Catalog;
 /// </summary>
 public static class CatalogLimits
 {
+    /// <summary>Para buscar sin distinguir tildes ni mayúsculas.</summary>
+    public const string SearchCollation = "Modern_Spanish_CI_AI";
     public const int ProductCode = 30;
     public const int ProductName = 150;
     public const int Brand = 100;
@@ -45,6 +47,19 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasOne(product => product.Category).WithMany().HasForeignKey(product => product.CategoryId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(product => product.Supplier).WithMany().HasForeignKey(product => product.SupplierId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(product => product.Unit).WithMany().HasForeignKey(product => product.UnitCode).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ProductBarcodeConfiguration : IEntityTypeConfiguration<ProductBarcode>
+{
+    public const string UniqueCodeIndex = "UQ_ProductBarcode_Code";
+
+    public void Configure(EntityTypeBuilder<ProductBarcode> builder)
+    {
+        builder.ToTable("ProductBarcode", table => table.HasCheckConstraint("CK_ProductBarcode_Code", "[Code] <> ''"));
+        builder.Property(barcode => barcode.Code).HasMaxLength(Barcode.MaxLength).UseCollation("Modern_Spanish_CI_AS");
+        builder.HasIndex(barcode => barcode.Code).IsUnique().HasDatabaseName(UniqueCodeIndex);
+        builder.HasOne<Product>().WithMany(product => product.Barcodes).HasForeignKey(barcode => barcode.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

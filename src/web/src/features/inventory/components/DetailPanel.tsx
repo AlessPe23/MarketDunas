@@ -44,6 +44,10 @@ function DetailBody({ product }: { product: InventoryItem }) {
             <dd>{name}</dd>
           </div>
         ) : null}
+        <div className={styles.wide}>
+          <dt>{product.barcodes.length > 1 ? 'Códigos de barras' : 'Código de barras'}</dt>
+          <dd className="num">{product.barcodes.join(', ') || 'Sin registrar'}</dd>
+        </div>
         <div>
           <dt>Precio de venta</dt>
           <dd className="num">{product.salePrice === null ? 'Sin precio' : formatMoney(product.salePrice)}</dd>

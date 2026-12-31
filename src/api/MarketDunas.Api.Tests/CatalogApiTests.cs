@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MarketDunas.Api.Modules.Catalog;
 
 namespace MarketDunas.Api.Tests;
 
@@ -132,7 +133,7 @@ public sealed class CatalogApiTests(TestApi api)
         Assert.DoesNotContain(catalog["stock"]!.AsArray(), stock => (int)stock!["productId"]! == (int)product["id"]!);
         var item = catalog["products"]!.AsArray().Single(candidate => (int)candidate!["id"]! == (int)product["id"]!)!;
         Assert.Equal(
-            ["id", "code", "name", "brand", "presentation", "categoryId", "unitCode", "supplierId", "purchasePrice", "salePrice", "isActive", "version"],
+            ["id", "code", "barcodes", "name", "brand", "presentation", "categoryId", "unitCode", "supplierId", "purchasePrice", "salePrice", "isActive", "version"],
             item.AsObject().Select(property => property.Key));
         Assert.Equal(JsonValueKind.String, item["salePrice"]!.GetValueKind());
         Assert.Contains(catalog["units"]!.AsArray(), unit => (string?)unit!["code"] == (string?)product["unitCode"]);
@@ -175,12 +176,90 @@ public sealed class CatalogApiTests(TestApi api)
         await AssertProblemAsync(await _client.GetAsync("/api/v1/purchase-orders", Cancel), HttpStatusCode.NotFound, "not_found");
     }
 
-    private static object Body(string code, string unitCode, string name = "Producto Demo", string? version = null) =>
-        new { code, name, unitCode, salePrice = "2.50", version };
-
-    private async Task<JsonNode> CreateAsync()
+    [Fact]
+    public async Task Los_codigos_de_barras_son_independientes_del_sku_y_se_buscan_por_los_tres_datos()
     {
-        var response = await _client.PostAsJsonAsync(Products, Body(CatalogData.NewCode(), await CatalogData.AddUnitAsync(api)), Cancel);
+        var first = NewBarcode();
+        var second = NewBarcode();
+        var product = await CreateAsync([$" {first} ", second]);
+        Assert.Equal([first, second], Barcodes(product));
+        Assert.NotEqual(first, (string?)product["code"]);
+
+        foreach (var search in new[] { first, second[2..], (string)product["code"]! })
+        {
+            var found = await ReadAsync(await _client.GetAsync($"{Products}?search={search}", Cancel));
+            Assert.Equal((int)product["id"]!, (int)Assert.Single(found["items"]!.AsArray())!["id"]!);
+        }
+
+        var catalog = await ReadAsync(await _client.GetAsync("/api/v1/inventory/catalog", Cancel));
+        Assert.Equal([first, second], Barcodes(catalog["products"]!.AsArray().Single(item => (int)item!["id"]! == (int)product["id"]!)!));
+    }
+
+    [Fact]
+    public async Task Rechaza_codigos_de_barras_de_otro_producto_repetidos_o_invalidos()
+    {
+        var taken = $"ab{NewBarcode()}";
+        var owner = await CreateAsync([taken]);
+        var unit = (string)owner["unitCode"]!;
+        var problem = await AssertProblemAsync(await _client.PostAsJsonAsync(Products, Body(CatalogData.NewCode(), unit, barcodes: [taken.ToUpperInvariant()]), Cancel), HttpStatusCode.Conflict, "barcode_exists");
+        Assert.Contains((string)owner["code"]!, (string?)problem["errors"]!["barcodes"], StringComparison.Ordinal);
+
+        foreach (var invalid in new string[][] { [""], ["775ñ1"], ["7.75E+12"], [new('1', 49)], ["77512345", "77512345"] })
+        {
+            var rejected = await AssertProblemAsync(await _client.PostAsJsonAsync(Products, Body(CatalogData.NewCode(), unit, barcodes: invalid), Cancel), HttpStatusCode.BadRequest, "invalid_product");
+            Assert.Equal(["barcodes"], rejected["errors"]!.AsObject().Select(error => error.Key));
+        }
+    }
+
+    [Fact]
+    public async Task Editar_los_codigos_de_barras_renueva_la_version_y_no_enviarlos_los_conserva()
+    {
+        var (kept, removed, added) = (NewBarcode(), NewBarcode(), NewBarcode());
+        var product = await CreateAsync([kept, removed]);
+        var url = $"{Products}/{product["id"]}";
+        var (code, unit) = ((string)product["code"]!, (string)product["unitCode"]!);
+
+        var edited = await ReadAsync(await _client.PutAsJsonAsync(url, Body(code, unit, version: (string)product["version"]!, barcodes: [kept, added]), Cancel));
+        Assert.Equal([kept, added], Barcodes(edited));
+        await AssertProblemAsync(await _client.PutAsJsonAsync(url, Body(code, unit, version: (string)product["version"]!), Cancel), HttpStatusCode.Conflict, "product_changed");
+
+        var untouched = await ReadAsync(await _client.PutAsJsonAsync(url, Body(code, unit, name: "Otro", version: (string)edited["version"]!), Cancel));
+        Assert.Equal([kept, added], Barcodes(untouched));
+        // El código liberado puede usarse en otro producto.
+        Assert.Equal([removed], Barcodes(await CreateAsync([removed])));
+        Assert.Empty(Barcodes(await ReadAsync(await _client.PutAsJsonAsync(url, Body(code, unit, version: (string)untouched["version"]!, barcodes: []), Cancel))));
+    }
+
+    [Theory]
+    [InlineData("4006381333931", BarcodeKind.Gs1)]
+    [InlineData("96385074", BarcodeKind.Gs1)]
+    [InlineData("036000291452", BarcodeKind.Gs1)]
+    [InlineData("10614141000415", BarcodeKind.Gs1)]
+    [InlineData("4006381333932", BarcodeKind.WrongCheckDigit)]
+    [InlineData("2000000000015", BarcodeKind.Internal)]
+    [InlineData("0400000000015", BarcodeKind.Internal)]
+    [InlineData("20000004", BarcodeKind.Internal)]
+    [InlineData("A1234567890123", BarcodeKind.Internal)]
+    [InlineData("12345", BarcodeKind.Internal)]
+    public void Distingue_codigos_GS1_internos_y_con_otro_digito(string code, BarcodeKind kind) => Assert.Equal(kind, Barcode.Classify(code));
+
+    [Fact]
+    public async Task Un_codigo_que_no_cumple_el_digito_de_control_se_acepta_tal_como_llega()
+    {
+        var code = Enumerable.Range(0, 100).Select(_ => $"77{Random.Shared.NextInt64(10_000_000_000, 99_999_999_999)}").First(value => Barcode.Classify(value) == BarcodeKind.WrongCheckDigit);
+        Assert.Equal([code], Barcodes(await CreateAsync([code])));
+    }
+
+    private static string NewBarcode() => $"9{Random.Shared.NextInt64(1_000_000_000_000, 9_999_999_999_999)}77";
+
+    private static IEnumerable<string> Barcodes(JsonNode product) => product["barcodes"]!.AsArray().Select(code => (string)code!);
+
+    private static object Body(string code, string unitCode, string name = "Producto Demo", string? version = null, string[]? barcodes = null) =>
+        new { code, name, unitCode, salePrice = "2.50", version, barcodes };
+
+    private async Task<JsonNode> CreateAsync(string[]? barcodes = null)
+    {
+        var response = await _client.PostAsJsonAsync(Products, Body(CatalogData.NewCode(), await CatalogData.AddUnitAsync(api), barcodes: barcodes), Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return await ReadAsync(response);
     }

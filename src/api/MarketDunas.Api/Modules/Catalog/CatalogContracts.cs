@@ -2,7 +2,10 @@ namespace MarketDunas.Api.Modules.Catalog;
 
 // Contrato JSON del catálogo (camelCase). Los importes viajan como texto decimal ("12.50"), nunca como número.
 
-/// <summary>Alta y edición. En la edición se reemplazan todos los datos y <c>version</c> es obligatoria.</summary>
+/// <summary>
+/// Alta y edición. En la edición se reemplazan todos los datos y <c>version</c> es obligatoria. <c>barcodes</c> es la lista
+/// completa de códigos de barras; si no se envía, se conservan los que tenga.
+/// </summary>
 public sealed record ProductRequest(
     string? Code,
     string? Name,
@@ -13,13 +16,15 @@ public sealed record ProductRequest(
     int? SupplierId,
     string? PurchasePrice,
     string? SalePrice,
-    string? Version);
+    string? Version,
+    IReadOnlyList<string?>? Barcodes = null);
 
 public sealed record ProductVersionRequest(string? Version);
 
 public sealed record ProductResponse(
     int Id,
     string Code,
+    IReadOnlyList<string> Barcodes,
     string Name,
     string? Brand,
     string? Presentation,
@@ -31,8 +36,9 @@ public sealed record ProductResponse(
     bool IsActive,
     string Version)
 {
+    /// <summary>El producto debe traer cargados sus códigos de barras.</summary>
     public static ProductResponse From(Product product) => new(
-        product.Id, product.Code, product.Name, product.Brand, product.Presentation, product.CategoryId, product.UnitCode, product.SupplierId,
+        product.Id, product.Code, [.. product.Barcodes.OrderBy(barcode => barcode.Id).Select(barcode => barcode.Code)], product.Name, product.Brand, product.Presentation, product.CategoryId, product.UnitCode, product.SupplierId,
         Money.Format(product.PurchasePrice), Money.Format(product.SalePrice), product.IsActive, Convert.ToBase64String(product.Version));
 }
 

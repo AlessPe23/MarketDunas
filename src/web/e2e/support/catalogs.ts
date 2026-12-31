@@ -16,7 +16,7 @@ const base = {
 /** Lejos de los identificadores reales, para que no coincidan con sugerencias guardadas. */
 const OFFSET = 900_000
 const product = (id: number, values: object = {}) => ({
-  id: OFFSET + id, code: `P-${String(id).padStart(4, '0')}`, name: `Producto ${id}`, brand: null, presentation: null, categoryId: 1, unitCode: 'und', supplierId: 1, purchasePrice: '1.00', salePrice: '2.00', isActive: true, version: 'AAAAAAAAB9E=', ...values,
+  id: OFFSET + id, code: `P-${String(id).padStart(4, '0')}`, barcodes: [], name: `Producto ${id}`, brand: null, presentation: null, categoryId: 1, unitCode: 'und', supplierId: 1, purchasePrice: '1.00', salePrice: '2.00', isActive: true, version: 'AAAAAAAAB9E=', ...values,
 })
 
 const extremeProducts = [

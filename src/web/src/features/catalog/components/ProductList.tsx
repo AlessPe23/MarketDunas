@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Badge, Button, Card, DataTable, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, EmptyState, IconButton, MEDIA, Pager, SearchInput, Segmented, Select, useToast } from '@/design-system'
 import { CheckCircle2, MinusCircle, MoreVertical, X } from '@/design-system/icons'
 import { EMPTY_FILTERS, filterBase, paginate, sortItems } from '@/features/inventory/domain/query'
@@ -10,14 +11,31 @@ import { pluralize } from '@/shared/lib/plural'
 import { useSession } from '@/features/session/session'
 import { ApiError } from '@/shared/api/client'
 import { useCatalog } from '../state/catalogContext'
+import { BARCODE_KIND, barcodeKind } from '../domain/barcode'
+import type { BarcodeKind } from '../domain/barcode'
 import { ProductImage } from './ProductImage'
 import styles from './CatalogLists.module.css'
 
 const PAGE_SIZES = [10, 25, 50] as const
 type StatusFilter = 'all' | 'active' | 'inactive'
+type BarcodeFilter = '' | 'none' | BarcodeKind
+
+const matchesBarcode = (codes: readonly string[], filter: BarcodeFilter) =>
+  filter === '' || (filter === 'none' ? codes.length === 0 : codes.some((code) => barcodeKind(code) === filter))
 
 function Price({ value }: { value: string | null }) {
   return value === null ? <span className={styles.missing}>Sin precio</span> : <>{formatMoney(value)}</>
+}
+
+function Barcodes({ codes }: { codes: readonly string[] }) {
+  const [first] = codes
+  if (first === undefined) return null
+  return (
+    <span className={styles.code} title={codes.map((code) => `${code} (${BARCODE_KIND[barcodeKind(code)]})`).join(', ')}>
+      Cód. barras {first} · {BARCODE_KIND[barcodeKind(first)]}
+      {codes.length > 1 ? ` y ${codes.length - 1} más` : null}
+    </span>
+  )
 }
 
 function StatusTag({ off }: { off: boolean }) {
@@ -31,11 +49,14 @@ function StatusTag({ off }: { off: boolean }) {
 /** Listado de mantenimiento de productos: búsqueda, filtros, paginación y acciones por fila. */
 export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
   const { catalog, items, activeItems, setProductActive } = useCatalog()
-  const manage = useSession().can('catalog.manage')
+  const { can } = useSession()
+  const manage = can('catalog.manage')
   const { notify } = useToast()
+  const navigate = useNavigate()
   const compact = !useMediaQuery(MEDIA.compact)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
+  const [barcode, setBarcode] = useState<BarcodeFilter>('')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0])
@@ -43,16 +64,17 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
   const results = useMemo(() => {
     const base = filterBase(items, { ...EMPTY_FILTERS, query, categoryId: category === '' ? null : Number(category) })
     return sortItems(
-      base.filter((item) => status === 'all' || item.isActive === (status === 'active')),
+      base.filter((item) => (status === 'all' || item.isActive === (status === 'active')) && matchesBarcode(item.barcodes, barcode)),
       'name',
       'asc',
     )
-  }, [items, query, category, status])
+  }, [items, query, category, barcode, status])
   const slice = paginate(results, page, pageSize)
-  const filtered = query.trim() !== '' || category !== '' || status !== 'all'
+  const filtered = query.trim() !== '' || category !== '' || barcode !== '' || status !== 'all'
   const reset = () => {
     setQuery('')
     setCategory('')
+    setBarcode('')
     setStatus('all')
     setPage(1)
   }
@@ -76,6 +98,15 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
         >
           Editar producto
         </DropdownMenuItem>
+        {can('access.manage') ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              void navigate(`/historial?tipo=producto&producto=${item.id}`)
+            }}
+          >
+            Ver historial de cambios
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           tone={off ? 'default' : 'danger'}
@@ -94,7 +125,7 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
         <SearchInput
           className={styles.search}
           label="Buscar en el catálogo"
-          placeholder="Buscar por nombre, marca o código"
+          placeholder="Buscar por nombre, SKU o código de barras"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -117,6 +148,22 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
               {entry.name}
             </option>
           ))}
+        </Select>
+        <Select
+          className={styles.filter}
+          label="Código de barras"
+          hideLabel
+          value={barcode}
+          onChange={(event) => {
+            setBarcode(event.target.value as BarcodeFilter)
+            setPage(1)
+          }}
+        >
+          <option value="">Todos los códigos de barras</option>
+          <option value="gs1">Códigos GS1</option>
+          <option value="internal">Códigos internos</option>
+          <option value="wrongCheckDigit">Dígito no GS1</option>
+          <option value="none">Sin código de barras</option>
         </Select>
         <Segmented
           label="Estado del producto"
@@ -144,8 +191,8 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
         <EmptyState title="Todavía no hay productos" description="Regístralos uno por uno o impórtalos desde un archivo de Excel." />
       ) : results.length === 0 ? (
         <EmptyState
-          title={status === 'inactive' && !query && !category ? 'No hay productos inactivos' : 'Ningún producto coincide'}
-          description={status === 'inactive' && !query && !category ? 'Los productos que desactives aparecerán aquí.' : 'Prueba con otra búsqueda o quita los filtros.'}
+          title={status === 'inactive' && !query && !category && !barcode ? 'No hay productos inactivos' : 'Ningún producto coincide'}
+          description={status === 'inactive' && !query && !category && !barcode ? 'Los productos que desactives aparecerán aquí.' : 'Prueba con otra búsqueda o quita los filtros.'}
           action={
             <Button variant="primary" onClick={reset}>
               Ver todos
@@ -175,6 +222,7 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
                       <span className={styles.code}>
                         {item.code} · {item.category?.name ?? 'Sin categoría'}
                       </span>
+                      <Barcodes codes={item.barcodes} />
                       <span className={styles.compactFacts}>
                         <StatusTag off={off} />
                         <strong className="num">
@@ -231,6 +279,7 @@ export function ProductList({ onEdit }: { onEdit: (id: number) => void }) {
                         {item.code}
                         {item.brand ? ` · ${item.brand}` : null}
                       </span>
+                      <Barcodes codes={item.barcodes} />
                       </div>
                       </div>
                     </td>

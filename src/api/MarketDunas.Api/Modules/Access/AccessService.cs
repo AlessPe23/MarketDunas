@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MarketDunas.Api.Modules.Access;
 
-public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User> hasher, LoginThrottle throttle)
+public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User> hasher, LoginThrottle throttle, TimeProvider clock)
 {
     private const int UserNameLength = 50;
     private const int DisplayNameLength = 100;
@@ -76,8 +76,14 @@ public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User>
         throttle.Succeeded(name);
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
-            user.PasswordHash = hasher.HashPassword(user, password);
-            await db.SaveChangesAsync(cancellationToken);
+            // Es la misma contraseña con un hash más reciente: no se registra en el historial como un cambio.
+            var previous = user.PasswordHash;
+            var renewed = hasher.HashPassword(user, password);
+            if (await db.Users.Where(candidate => candidate.Id == user.Id && candidate.PasswordHash == previous)
+                .ExecuteUpdateAsync(update => update.SetProperty(candidate => candidate.PasswordHash, renewed), cancellationToken) == 1)
+            {
+                await db.Entry(user).ReloadAsync(cancellationToken);
+            }
         }
 
         return user;
@@ -152,6 +158,11 @@ public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User>
 
         user.DisplayName = displayName;
         user.IsActive = request.IsActive!.Value;
+        if (!user.IsActive)
+        {
+            await EndSessionsAsync(user.Id, cancellationToken);
+        }
+
         foreach (var removed in user.UserRoles.Where(userRole => !roleIds.Contains(userRole.RoleId)).ToList())
         {
             user.UserRoles.Remove(removed);
@@ -262,8 +273,19 @@ public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User>
         }
 
         user.PasswordHash = hasher.HashPassword(user, password!);
+        await EndSessionsAsync(user.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return user;
+    }
+
+    /// <summary>Marca como cerradas todas las sesiones de la cuenta; se guarda junto con el cambio que lo motiva.</summary>
+    private async Task EndSessionsAsync(int userId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        foreach (var session in await db.UserSessions.Where(session => session.UserId == userId && session.EndedAt == null).ToListAsync(cancellationToken))
+        {
+            session.EndedAt = now;
+        }
     }
 
     private (User User, FieldErrors Errors) NewUser(string? userName, string? displayName, string? password)

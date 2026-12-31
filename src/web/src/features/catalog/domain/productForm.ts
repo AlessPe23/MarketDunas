@@ -1,6 +1,7 @@
 import type { Product, ProductId } from '@/features/inventory/domain/model'
 import { decimalPlaces, isDecimalString } from '@/shared/lib/decimal'
 import { collapseSpaces, normalizeText } from '@/shared/lib/text'
+import { barcodesError, parseBarcodes } from './barcode'
 import type { ProductDraft } from '../state/catalogContext'
 
 /** Longitudes máximas del contrato de la API de catálogo. */
@@ -9,6 +10,8 @@ export const LIMITS = { code: 30, name: 150, brand: 100, presentation: 60, categ
 /** Valores del formulario tal como se escriben (todo texto). */
 export interface ProductFormValues {
   code: string
+  /** Uno por línea. */
+  barcodes: string
   name: string
   brand: string
   presentation: string
@@ -24,6 +27,7 @@ export type ProductFormErrors = Partial<Record<keyof ProductFormValues, string>>
 export function toFormValues(product: Product | null): ProductFormValues {
   return {
     code: product?.code ?? '',
+    barcodes: product?.barcodes.join('\n') ?? '',
     name: product?.name ?? '',
     brand: product?.brand ?? '',
     presentation: product?.presentation ?? '',
@@ -49,6 +53,8 @@ export function validateProduct(values: ProductFormValues, products: readonly Pr
   if (!code) errors.code = 'Escribe el código del producto.'
   else if (code.length > LIMITS.code) errors.code = `Usa como máximo ${LIMITS.code} caracteres.`
   else if (products.some((product) => product.id !== editingId && normalizeText(product.code) === normalizeText(code))) errors.code = 'Ya existe un producto con este código.'
+  const barcodes = barcodesError(values.barcodes, products, editingId)
+  if (barcodes) errors.barcodes = barcodes
   const name = collapseSpaces(values.name)
   if (!name) errors.name = 'Escribe el nombre del producto.'
   else if (name.length > LIMITS.name) errors.name = `Usa como máximo ${LIMITS.name} caracteres.`
@@ -65,6 +71,7 @@ export function validateProduct(values: ProductFormValues, products: readonly Pr
 export function toDraft(values: ProductFormValues): ProductDraft {
   return {
     code: collapseSpaces(values.code),
+    barcodes: parseBarcodes(values.barcodes),
     name: collapseSpaces(values.name),
     brand: collapseSpaces(values.brand) || null,
     presentation: collapseSpaces(values.presentation) || null,

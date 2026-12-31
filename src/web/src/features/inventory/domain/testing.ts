@@ -7,6 +7,7 @@ export const UNIT_KG: UnitOfMeasure = { code: 'kg', name: 'Kilogramo', symbol: '
 export function makeItem(overrides: Partial<InventoryItem> & { id: number }): InventoryItem {
   return {
     code: `DEMO-${overrides.id}`,
+    barcodes: [],
     name: `Producto ${overrides.id}`,
     brand: null,
     presentation: null,

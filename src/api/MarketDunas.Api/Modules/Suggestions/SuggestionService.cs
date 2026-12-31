@@ -2,6 +2,7 @@ using MarketDunas.Api.Infrastructure.Errors;
 using MarketDunas.Api.Infrastructure.Persistence;
 using MarketDunas.Api.Modules.Forecasting;
 using MarketDunas.Api.Modules.Inventory;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketDunas.Api.Modules.Suggestions;
@@ -87,7 +88,7 @@ public sealed class SuggestionService(MarketDunasDbContext db, IForecastProvider
         var suggestion = await db.PurchaseSuggestions.AsNoTracking().Include(candidate => candidate.Product!.Unit).SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (suggestion is null)
         {
-            return ApiProblems.Create(StatusCodes.Status404NotFound, "suggestion_not_found", "La sugerencia no existe.");
+            return NotFound();
         }
 
         var errors = new FieldErrors();
@@ -146,6 +147,8 @@ public sealed class SuggestionService(MarketDunasDbContext db, IForecastProvider
 
         return (await ReadAsync(db.PurchaseSuggestions.Where(candidate => candidate.Id == id), cancellationToken)).Single();
     }
+
+    public static ProblemHttpResult NotFound() => ApiProblems.Create(StatusCodes.Status404NotFound, "suggestion_not_found", "La sugerencia no existe.");
 
     public async Task<List<SuggestionResponse>> ReadAsync(IQueryable<PurchaseSuggestion> query, CancellationToken cancellationToken)
     {

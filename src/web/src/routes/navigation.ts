@@ -1,5 +1,5 @@
 import type { Permission } from '@/features/session/session'
-import { BarChart3, Boxes, ClipboardCheck, History, LayoutDashboard, PencilLine, Palette, Repeat, Scale, ShieldCheck, ShoppingBasket, Tags, Truck, Users } from '@/design-system/icons'
+import { BarChart3, Boxes, Clipboard, ClipboardCheck, History, LayoutDashboard, PencilLine, Palette, Repeat, Scale, ShieldCheck, ShoppingBasket, Tags, Truck, Users } from '@/design-system/icons'
 import type { ComponentType } from 'react'
 
 export interface NavItem {
@@ -7,8 +7,8 @@ export interface NavItem {
   label: string
   path: string
   icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>
-  /** Solo se muestra a las cuentas con este permiso. */
-  permission?: Permission
+  /** Solo se muestra a las cuentas con alguno de estos permisos. */
+  permissions?: readonly Permission[]
 }
 
 export interface NavGroup {
@@ -28,7 +28,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: 'inventory', label: 'Inventario', path: '/inventario', icon: Boxes },
       { id: 'receipts', label: 'Entradas', path: '/entradas', icon: Truck },
       { id: 'adjustments', label: 'Conteos y ajustes', path: '/ajustes', icon: PencilLine },
-      { id: 'authorizations', label: 'Autorizaciones', path: '/autorizaciones', icon: ShieldCheck, permission: 'inventory.authorize' },
+      { id: 'authorizations', label: 'Autorizaciones', path: '/autorizaciones', icon: ShieldCheck, permissions: ['inventory.authorize'] },
       { id: 'differences', label: 'Diferencias', path: '/diferencias', icon: Scale },
       { id: 'movements', label: 'Movimientos', path: '/movimientos', icon: History },
       { id: 'catalog', label: 'Catálogo', path: '/catalogo', icon: Tags },
@@ -50,7 +50,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     label: 'Administración',
-    items: [{ id: 'access', label: 'Accesos', path: '/accesos', icon: Users, permission: 'access.manage' }],
+    items: [
+      { id: 'access', label: 'Accesos', path: '/accesos', icon: Users, permissions: ['access.manage'] },
+      { id: 'audit', label: 'Historial de cambios', path: '/historial', icon: Clipboard, permissions: ['access.manage'] },
+    ],
   },
 ]
 

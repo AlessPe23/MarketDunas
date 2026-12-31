@@ -1,3 +1,4 @@
+using MarketDunas.Api.Infrastructure;
 using MarketDunas.Api.Infrastructure.Persistence;
 using MarketDunas.Api.Modules.Suggestions;
 using Microsoft.EntityFrameworkCore;
@@ -31,15 +32,13 @@ public static class DashboardEndpoints
 {
     private const int Weeks = 12;
 
-    /// <summary>Perú no usa horario de verano.</summary>
-    private static readonly TimeSpan PeruOffset = TimeSpan.FromHours(-5);
 
     public static void MapDashboardEndpoints(this IEndpointRouteBuilder routes) => routes.MapGet("/dashboard", GetAsync);
 
     private static async Task<DashboardResponse> GetAsync(MarketDunasDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now + PeruOffset);
+        var today = DateOnly.FromDateTime(now + PeruTime.Offset);
         var firstWeek = Monday(today).AddDays(-7 * (Weeks - 1));
         var monthAgo = now.AddDays(-30);
 
@@ -47,9 +46,9 @@ public static class DashboardEndpoints
         var inStock = await db.StockBalances.CountAsync(balance => balance.Product!.IsActive && balance.Quantity > 0, cancellationToken);
         var outOfStock = await db.StockBalances.CountAsync(balance => balance.Product!.IsActive && balance.Quantity == 0, cancellationToken);
 
-        var receipts = await db.GoodsReceipts.Where(receipt => receipt.ReceivedAt >= firstWeek.ToDateTime(TimeOnly.MinValue) - PeruOffset)
+        var receipts = await db.GoodsReceipts.Where(receipt => receipt.ReceivedAt >= PeruTime.StartUtc(firstWeek))
             .Select(receipt => new { receipt.ReceivedAt, Products = receipt.Lines.Select(line => line.ProductId) }).ToListAsync(cancellationToken);
-        var byWeek = receipts.ToLookup(receipt => Monday(DateOnly.FromDateTime(receipt.ReceivedAt + PeruOffset)));
+        var byWeek = receipts.ToLookup(receipt => Monday(DateOnly.FromDateTime(receipt.ReceivedAt + PeruTime.Offset)));
 
         var decisions = await db.SuggestionDecisions.GroupBy(decision => decision.Decision)
             .Select(group => new { group.Key, Count = group.Count() }).ToDictionaryAsync(group => group.Key, group => group.Count, cancellationToken);

@@ -5,6 +5,7 @@ import { AccessPage } from '@/pages/AccessPage'
 import { AdjustmentPage } from '@/pages/AdjustmentPage'
 import { AdjustmentsPage } from '@/pages/AdjustmentsPage'
 import { AuthorizationsPage } from '@/pages/AuthorizationsPage'
+import { AuditPage } from '@/pages/AuditPage'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { DifferencesPage } from '@/pages/DifferencesPage'
 import { ImportPage } from '@/pages/ImportPage'
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
       { path: 'catalogo', element: <CatalogPage /> },
       { path: 'catalogo/importar', element: <ImportPage /> },
       { path: 'accesos', element: <AccessPage /> },
+      { path: 'historial', element: <AuditPage /> },
       { path: 'sugerencias', lazy: async () => ({ Component: (await import('@/pages/SuggestionsPage')).SuggestionsPage }) },
       { path: 'evaluacion', lazy: async () => ({ Component: (await import('@/pages/EvaluationPage')).EvaluationPage }) },
       { path: 'pedidos', element: <Navigate to="/sugerencias" replace /> },

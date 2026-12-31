@@ -10,7 +10,7 @@ import { sortItems } from '@/features/inventory/domain/query'
 import { classifyStock } from '@/features/inventory/domain/stock'
 import { STOCK_STATE_LABEL } from '@/features/inventory/domain/types'
 import type { StockState } from '@/features/inventory/domain/types'
-import { useSuggestions } from '@/features/suggestions/state/suggestionsContext'
+import { readSuggestions, withProducts } from '@/features/suggestions/domain/model'
 import { QueryView } from '@/shared/api/QueryView'
 import { useQuery } from '@/shared/api/useQuery'
 import { cx } from '@/shared/lib/cx'
@@ -38,10 +38,40 @@ const STATES: readonly { state: StockState; tone: 'success' | 'danger' | 'neutra
   { state: 'unknown', tone: 'neutral', icon: MinusCircle, count: (stock) => stock.unknown },
 ]
 
+/** Las más recientes. Se leen aparte: el total sale del resumen. */
+function PendingSuggestions() {
+  const { items } = useCatalog()
+  const query = useQuery(`/purchase-suggestions?decided=false&pageSize=${VISIBLE}`, readSuggestions)
+  return (
+    <QueryView query={query} label="Cargando sugerencias">
+      {({ items: records }) => records.length === 0 ? (
+        <EmptyState title="No hay sugerencias por evaluar" description="Solicita sugerencias para los productos que piensas comprar." />
+      ) : (
+        <ul role="list" className={styles.rows}>
+          {withProducts(records, items).map((entry) => (
+            <li key={entry.id}>
+              <Link to={`/evaluacion?sugerencia=${entry.id}`} className={styles.product}>
+                <ProductImage product={entry.product} />
+                <span className={styles.rowText}>
+                  <span className={styles.rowTitle}>{entry.product.name}</span>
+                  <span className={styles.rowSub}>{formatWhen(entry.requestedAt)}</span>
+                </span>
+                <span className={cx(styles.stock, 'num')}>{entry.product.stock === null ? null : withUnit(entry.product.stock, entry.product.unit)}</span>
+                <span className={styles.badge}>
+                  <StockStateBadge state={classifyStock(entry.product)} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </QueryView>
+  )
+}
+
 function Figures({ summary }: { summary: DashboardSummary }) {
   const { products, stock, receipts, suggestions, weeks } = summary
   const { activeItems } = useCatalog()
-  const { pending } = useSuggestions()
   const out = sortItems(activeItems.filter((item) => classifyStock(item) === 'out'), 'name', 'asc').slice(0, VISIBLE)
   const decided = suggestions.accepted + suggestions.modified + suggestions.rejected
 
@@ -94,27 +124,7 @@ function Figures({ summary }: { summary: DashboardSummary }) {
             </Link>
           }
         >
-          {pending.length === 0 ? (
-            <EmptyState title="No hay sugerencias por evaluar" description="Solicita sugerencias para los productos que piensas comprar." />
-          ) : (
-            <ul role="list" className={styles.rows}>
-              {pending.slice(0, VISIBLE).map((entry) => (
-                <li key={entry.id}>
-                  <Link to={`/evaluacion?sugerencia=${entry.id}`} className={styles.product}>
-                    <ProductImage product={entry.product} />
-                    <span className={styles.rowText}>
-                      <span className={styles.rowTitle}>{entry.product.name}</span>
-                      <span className={styles.rowSub}>{formatWhen(entry.requestedAt)}</span>
-                    </span>
-                    <span className={cx(styles.stock, 'num')}>{entry.product.stock === null ? null : withUnit(entry.product.stock, entry.product.unit)}</span>
-                    <span className={styles.badge}>
-                      <StockStateBadge state={classifyStock(entry.product)} />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PendingSuggestions />
         </Card>
 
         <Card className={styles.activity} title="Actividad reciente" description="Entradas y decisiones de compra">

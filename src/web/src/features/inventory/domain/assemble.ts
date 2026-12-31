@@ -19,6 +19,7 @@ export function assembleInventory(catalog: InventoryCatalog): InventoryItem[] {
     items.push({
       id: product.id,
       code: product.code,
+      barcodes: product.barcodes,
       name: product.name,
       brand: product.brand,
       presentation: product.presentation,

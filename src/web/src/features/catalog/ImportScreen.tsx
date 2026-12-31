@@ -27,9 +27,11 @@ interface ImportReport {
   newCategories: readonly string[]
   mergedCategories: readonly { from: string; to: string }[]
   units: Readonly<Record<string, number>>
+  /** Códigos de barras del archivo, los que reciben los productos nuevos y los que completan productos ya registrados. */
+  barcodes: { inFile: number; forNew: number; forRegistered: number; gs1: number; internal: number; wrongCheckDigit: number }
   rejected: readonly ImportIssue[]
   warnings: readonly ImportIssue[]
-  sample: readonly { code: string; name: string; category: string | null; unitCode: string; salePrice: string | null }[]
+  sample: readonly { code: string; barcode: string | null; name: string; category: string | null; unitCode: string; salePrice: string | null }[]
 }
 
 const NUMBER = new Intl.NumberFormat('es-PE')
@@ -63,12 +65,28 @@ function Issues({ title, description, issues }: { title: string; description: st
   )
 }
 
+function barcodeText({ barcodes }: ImportReport): string {
+  if (barcodes.inFile === 0) return 'El archivo no trae códigos de barras'
+  const assigned = barcodes.forNew + barcodes.forRegistered
+  if (assigned === 0) return 'No hay códigos nuevos'
+  const parts = [`${NUMBER.format(barcodes.forNew)} para productos nuevos`, `${NUMBER.format(barcodes.forRegistered)} para productos ya registrados que no tenían`]
+  parts.push(`${NUMBER.format(barcodes.gs1)} GS1`, `${NUMBER.format(barcodes.internal)} internos`)
+  if (barcodes.wrongCheckDigit > 0) parts.push(`${NUMBER.format(barcodes.wrongCheckDigit)} con un dígito de control que no es GS1`)
+  return parts.join(' · ')
+}
+
+/** Lo que guardará la confirmación; `null` si el archivo no aporta nada. */
+function pendingWork({ toCreate, barcodes }: ImportReport): string | null {
+  if (toCreate > 0) return `Registrar ${pluralize(toCreate, 'producto', 'productos')}`
+  return barcodes.forRegistered > 0 ? `Completar ${pluralize(barcodes.forRegistered, 'código de barras', 'códigos de barras')}` : null
+}
+
 function Report({ report }: { report: ImportReport }) {
   return (
     <>
       <div className={styles.stats}>
         <StatCard tone="brand" label={report.imported === null ? 'Productos nuevos' : 'Productos registrados'} value={NUMBER.format(report.imported ?? report.toCreate)} detail={`De ${pluralize(report.rows, 'fila leída', 'filas leídas')}`} icon={<Package size={18} />} />
-        <StatCard label="Ya registrados" value={NUMBER.format(report.alreadyRegistered)} detail="Se conservan sin cambios" icon={<CheckCircle2 size={18} />} />
+        <StatCard label="Ya registrados" value={NUMBER.format(report.alreadyRegistered)} detail={report.barcodes.forRegistered > 0 ? `${pluralize(report.barcodes.forRegistered, 'recibe', 'reciben')} su código de barras` : 'Se conservan sin cambios'} icon={<CheckCircle2 size={18} />} />
         <StatCard label="Rechazados" value={NUMBER.format(report.rejected.length)} detail="No se registran" icon={<MinusCircle size={18} />} />
         <StatCard tone={report.warnings.length > 0 ? 'warning' : 'default'} label="Avisos" value={NUMBER.format(report.warnings.length)} detail="Se registran, pero conviene revisarlos" icon={<AlertTriangle size={18} />} />
       </div>
@@ -81,6 +99,10 @@ function Report({ report }: { report: ImportReport }) {
                 .map(([unit, count]) => `${unit}: ${NUMBER.format(count)}`)
                 .join(' · ') || 'Sin productos nuevos'}
             </dd>
+          </div>
+          <div>
+            <dt>Códigos de barras</dt>
+            <dd>{barcodeText(report)}</dd>
           </div>
           <div>
             <dt>Categorías nuevas ({report.newCategories.length})</dt>
@@ -102,6 +124,7 @@ function Report({ report }: { report: ImportReport }) {
             <thead>
               <tr>
                 <th scope="col">SKU</th>
+                <th scope="col">Código de barras</th>
                 <th scope="col">Producto</th>
                 <th scope="col">Categoría</th>
                 <th scope="col">Unidad</th>
@@ -114,6 +137,7 @@ function Report({ report }: { report: ImportReport }) {
               {report.sample.map((product) => (
                 <tr key={product.code}>
                   <td className="num">{product.code}</td>
+                  <td className="num">{product.barcode ?? '—'}</td>
                   <td>{product.name}</td>
                   <td>{product.category ?? 'Sin categoría'}</td>
                   <td>{product.unitCode}</td>
@@ -169,17 +193,18 @@ export function ImportScreen() {
   const confirm = () => {
     if (!file || !report) return
     submit(async () => {
-      const result = (await api.post(`/catalog-imports?fileHash=${report.fileHash}`, file)) as ImportReport
+      const result = (await api.post(`/catalog-imports?fileHash=${report.fileHash}&fileName=${encodeURIComponent(file.name)}`, file)) as ImportReport
       setReport(result)
       reload()
-      notify({ title: pluralize(result.imported ?? 0, 'producto registrado', 'productos registrados'), description: 'Ya figuran en el catálogo.' })
+      const completed = result.barcodes.forRegistered
+      notify({ title: pluralize(result.imported ?? 0, 'producto registrado', 'productos registrados'), description: completed > 0 ? `Se completaron ${pluralize(completed, 'código de barras', 'códigos de barras')}.` : 'Ya figuran en el catálogo.' })
     })
   }
 
   return (
     <>
       {header}
-      <Card title="Archivo" description="Formato .xlsx con las columnas Tipo de Producto, Producto, Variante, SKU y Precio Venta Bruto">
+      <Card title="Archivo" description="Formato .xlsx con las columnas Tipo de Producto, Producto, Variante, SKU, Código de barras y Precio Venta Bruto">
         <div className={styles.file}>
           <input
             ref={inputRef}
@@ -207,13 +232,13 @@ export function ImportScreen() {
           </Button>
           <p role="status">{busy ? 'Procesando…' : (file?.name ?? 'Primero se revisa. No se guarda nada hasta que lo confirmes.')}</p>
           {report?.imported === null ? (
-            <Button variant="primary" className={styles.confirm} disabled={busy || report.toCreate === 0} onClick={confirm}>
-              {report.toCreate === 0 ? 'No hay productos nuevos' : `Registrar ${pluralize(report.toCreate, 'producto', 'productos')}`}
+            <Button variant="primary" className={styles.confirm} disabled={busy || pendingWork(report) === null} onClick={confirm}>
+              {pendingWork(report) ?? 'No hay productos nuevos'}
             </Button>
           ) : null}
         </div>
         <p className={styles.note}>
-          No se importan las existencias, porque el reporte corresponde a una fecha pasada, ni los costos y márgenes. Las existencias se forman con las entradas de mercadería que registres.
+          De un producto ya registrado solo se completa el código de barras si no tiene ninguno. No se importan las existencias, porque el reporte corresponde a una fecha pasada, ni los costos y márgenes. Las existencias se forman con las entradas de mercadería que registres.
         </p>
         {error ? <FormAlert>{[error.message, error.fields.file].filter(Boolean).join(' ')}</FormAlert> : null}
       </Card>

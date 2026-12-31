@@ -18,7 +18,7 @@ import styles from './ReplenishmentScreen.module.css'
 /** Lista de consulta: productos activos agotados. No registra entradas ni emite pedidos. */
 export function ReplenishmentScreen() {
   const { activeItems } = useCatalog()
-  const { pending } = useSuggestions()
+  const { pendingByProduct } = useSuggestions()
   const { can } = useSession()
   const compact = !useMediaQuery(MEDIA.compact)
   const [page, setPage] = useState(1)
@@ -27,11 +27,11 @@ export function ReplenishmentScreen() {
   const slice = paginate(rows, page, pageSize)
 
   const action = (item: InventoryItem) => {
-    const suggestion = pending.find((entry) => entry.product.id === item.id)
-    if (!suggestion && !can('suggestions.manage')) return <span className={styles.muted}>Sin sugerencia</span>
+    const suggestion = pendingByProduct.get(item.id)
+    if (suggestion === undefined && !can('suggestions.manage')) return <span className={styles.muted}>Sin sugerencia</span>
     return (
-      <Link to={suggestion ? `/sugerencias?sugerencia=${suggestion.id}` : `/sugerencias?solicitar=${item.id}`} className={styles.link}>
-        {suggestion ? 'Ver sugerencia' : 'Solicitar sugerencia'}
+      <Link to={suggestion !== undefined ? `/sugerencias?sugerencia=${suggestion}` : `/sugerencias?solicitar=${item.id}`} className={styles.link}>
+        {suggestion !== undefined ? 'Ver sugerencia' : 'Solicitar sugerencia'}
         <ArrowRight size={14} aria-hidden="true" />
         <span className="sr-only"> de {item.name}</span>
       </Link>

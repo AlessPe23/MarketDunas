@@ -108,6 +108,99 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("UserRole", (string)null);
                 });
 
+            modelBuilder.Entity("MarketDunas.Api.Modules.Access.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_UserSession_Open")
+                        .HasFilter("[EndedAt] IS NULL");
+
+                    b.ToTable("UserSession", (string)null);
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Audit.AuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("EntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntityLabel")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("IX_AuditEntry_OccurredAt");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("EntityType", "EntityId", "Id")
+                        .HasDatabaseName("IX_AuditEntry_Entity");
+
+                    b.ToTable("AuditEntry", null, t =>
+                        {
+                            t.HasTrigger("TR_AuditEntry_Immutable");
+
+                            t.HasCheckConstraint("CK_AuditEntry_Action", "[Action] IN ('creado','modificado','importado')");
+
+                            t.HasCheckConstraint("CK_AuditEntry_Changes", "ISJSON([Changes]) = 1");
+
+                            t.HasCheckConstraint("CK_AuditEntry_EntityType", "[EntityType] IN ('producto','importacion','usuario','rol')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("MarketDunas.Api.Modules.Catalog.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -201,6 +294,37 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Product_PurchasePrice", "[PurchasePrice] >= 0");
 
                             t.HasCheckConstraint("CK_Product_SalePrice", "[SalePrice] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Catalog.ProductBarcode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("nvarchar(48)")
+                        .UseCollation("Modern_Spanish_CI_AS");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_ProductBarcode_Code");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ProductBarcode", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductBarcode_Code", "[Code] <> ''");
                         });
                 });
 
@@ -691,6 +815,9 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_StockMovement_ReceiptLine")
                         .HasFilter("[GoodsReceiptLineId] IS NOT NULL");
 
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("IX_StockMovement_OccurredAt");
+
                     b.HasIndex("ProductId")
                         .IsUnique()
                         .HasDatabaseName("UX_StockMovement_InitialLoad")
@@ -887,6 +1014,34 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MarketDunas.Api.Modules.Access.UserSession", b =>
+                {
+                    b.HasOne("MarketDunas.Api.Modules.Access.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Audit.AuditEntry", b =>
+                {
+                    b.HasOne("MarketDunas.Api.Modules.Audit.AuditEntry", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MarketDunas.Api.Modules.Access.User", "By")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("By");
+
+                    b.Navigation("Parent");
+                });
+
             modelBuilder.Entity("MarketDunas.Api.Modules.Catalog.Product", b =>
                 {
                     b.HasOne("MarketDunas.Api.Modules.Catalog.Category", "Category")
@@ -910,6 +1065,15 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Supplier");
 
                     b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Catalog.ProductBarcode", b =>
+                {
+                    b.HasOne("MarketDunas.Api.Modules.Catalog.Product", null)
+                        .WithMany("Barcodes")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MarketDunas.Api.Modules.Forecasting.DemandForecast", b =>
@@ -1171,6 +1335,11 @@ namespace MarketDunas.Api.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MarketDunas.Api.Modules.Access.User", b =>
                 {
                     b.Navigation("UserRoles");
+                });
+
+            modelBuilder.Entity("MarketDunas.Api.Modules.Catalog.Product", b =>
+                {
+                    b.Navigation("Barcodes");
                 });
 
             modelBuilder.Entity("MarketDunas.Api.Modules.Forecasting.ForecastRun", b =>

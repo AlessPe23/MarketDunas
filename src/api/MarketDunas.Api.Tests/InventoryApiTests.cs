@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using MarketDunas.Api.Infrastructure;
 using MarketDunas.Api.Modules.Inventory;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -114,6 +115,40 @@ public sealed class InventoryApiTests(TestApi api)
         var product = await ApiAssert.OkAsync(_client.GetAsync($"/api/v1/products/{id}", Cancel));
         var body = new { code = (string)product["code"]!, name = "Demo", unitCode = await CatalogData.AddUnitAsync(api), version = (string)product["version"]! };
         await ApiAssert.ProblemAsync(_client.PutAsJsonAsync($"/api/v1/products/{id}", body, Cancel), HttpStatusCode.Conflict, "product_unit_locked");
+    }
+
+    [Fact]
+    public async Task Filtra_entradas_y_movimientos_por_dia_de_peru_proveedor_y_clase()
+    {
+        var id = await AddCountedProductAsync();
+        var (_, supplierId) = await CatalogData.AddCategoryAndSupplierAsync(api);
+        var saved = await ApiAssert.OkAsync(_client.PostAsJsonAsync(Receipts, new { clientRequestId = Guid.NewGuid(), supplierId, lines = new[] { new { productId = id, quantity = "2" } } }, Cancel));
+        // 04:59 UTC todavía es el día anterior en Perú; 05:00 UTC ya es el día siguiente.
+        await api.WithDbAsync(db => db.Database.ExecuteSqlAsync($"UPDATE [GoodsReceipt] SET [ReceivedAt] = '2024-03-11T04:59:59' WHERE [Id] = {(long)saved["id"]!}", Cancel));
+        await ApiAssert.OkAsync(_client.PostAsJsonAsync(Receipts, new { clientRequestId = Guid.NewGuid(), supplierId, lines = new[] { new { productId = id, quantity = "3" } } }, Cancel));
+
+        Assert.Equal(2, await CountAsync($"goods-receipts?supplierId={supplierId}"));
+        Assert.Equal(1, await CountAsync($"goods-receipts?supplierId={supplierId}&from=2024-03-10&to=2024-03-10"));
+        Assert.Equal(0, await CountAsync($"goods-receipts?supplierId={supplierId}&from=2024-03-11&to=2024-03-12"));
+        Assert.Equal(1, await CountAsync($"goods-receipts?supplierId={supplierId}&from=2024-03-11"));
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow + PeruTime.Offset);
+        var (from, to) = ($"{today.AddDays(-1):yyyy-MM-dd}", $"{today.AddDays(1):yyyy-MM-dd}");
+        Assert.Equal(3, await CountAsync($"stock-movements?productId={id}&from={from}&to={to}"));
+        Assert.Equal(2, await CountAsync($"stock-movements?productId={id}&from={from}&to={to}&kind=recepcion"));
+        Assert.Equal(0, await CountAsync($"stock-movements?productId={id}&to=2024-03-10"));
+        var page = await ApiAssert.OkAsync(_client.GetAsync($"/api/v1/stock-movements?productId={id}&from={from}&page=2&pageSize=2", Cancel));
+        Assert.Equal((3, 1), ((int)page["total"]!, page["items"]!.AsArray().Count));
+
+        foreach (var list in new[] { "goods-receipts", "stock-movements", "audit-log" })
+        {
+            var problem = await ApiAssert.ProblemAsync(_client.GetAsync($"/api/v1/{list}?from=2024-03-11&to=2024-03-10&pageSize=0", Cancel), HttpStatusCode.BadRequest, "invalid_query");
+            Assert.Equal(["pageSize", "to"], problem["errors"]!.AsObject().Select(error => error.Key).Order());
+            await ApiAssert.ProblemAsync(_client.GetAsync($"/api/v1/{list}?to=9999-12-31", Cancel), HttpStatusCode.BadRequest, "invalid_query");
+            await ApiAssert.ProblemAsync(_client.GetAsync($"/api/v1/{list}?from=ayer", Cancel), HttpStatusCode.BadRequest, "invalid_request");
+        }
+
+        async Task<int> CountAsync(string path) => (int)(await ApiAssert.OkAsync(_client.GetAsync($"/api/v1/{path}", Cancel)))["total"]!;
     }
 
     [Fact]

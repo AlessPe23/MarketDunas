@@ -55,6 +55,19 @@
     max-width: 34rem;
     padding: var(--space-5);
   }
+  .dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--space-4);
+  }
+  .value {
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .clear {
+    justify-self: start;
+  }
   .chip {
     display: flex;
     flex-wrap: wrap;

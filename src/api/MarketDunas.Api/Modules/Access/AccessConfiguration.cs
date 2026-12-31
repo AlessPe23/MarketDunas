@@ -17,6 +17,17 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
     }
 }
 
+public sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSession>
+{
+    public void Configure(EntityTypeBuilder<UserSession> builder)
+    {
+        builder.ToTable("UserSession");
+        builder.Property(session => session.Id).ValueGeneratedNever();
+        builder.HasIndex(session => session.UserId).HasDatabaseName("IX_UserSession_Open").HasFilter("[EndedAt] IS NULL");
+        builder.HasOne(session => session.User).WithMany().HasForeignKey(session => session.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 {
     public const string UniqueNameIndex = "UQ_Role_Name";

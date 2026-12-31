@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using MarketDunas.Api.Modules.Catalog;
 using MarketDunas.Api.Modules.Forecasting;
 using MarketDunas.Api.Modules.Suggestions;
 using Microsoft.EntityFrameworkCore;
@@ -71,6 +72,54 @@ public sealed class SuggestionApiTests(TestApi api)
         var inactive = await CatalogData.AddProductAsync(api, isActive: false);
         await ApiAssert.ProblemAsync(
             _client.PostAsJsonAsync($"{Suggestions}/requests", new { clientRequestId = Guid.NewGuid(), productIds = new[] { inactive } }, Cancel), HttpStatusCode.UnprocessableEntity, "unknown_reference");
+    }
+
+    [Fact]
+    public async Task Pagina_busca_y_ordena_mas_de_200_sugerencias_en_el_servidor()
+    {
+        const int Count = 205;
+        var mark = $"ZQ{Guid.NewGuid():N}"[..10];
+        var barcode = $"{Random.Shared.NextInt64(1_000_000_000_000, 9_999_999_999_999)}55";
+        var unit = await CatalogData.AddUnitAsync(api);
+        var ids = await api.WithDbAsync(async db =>
+        {
+            var products = Enumerable.Range(0, Count).Select(index => new Product { Code = CatalogData.NewCode(), Name = $"Café {mark} {index:000}", UnitCode = unit }).ToList();
+            products[7].Barcodes.Add(new ProductBarcode { Code = barcode });
+            db.Products.AddRange(products);
+            await db.SaveChangesAsync(Cancel);
+            return products.ConvertAll(product => product.Id);
+        });
+        foreach (var chunk in ids.Chunk(200))
+        {
+            await ApiAssert.OkAsync(_client.PostAsJsonAsync($"{Suggestions}/requests", new { clientRequestId = Guid.NewGuid(), productIds = chunk }, Cancel));
+        }
+
+        var seen = new List<int>();
+        for (var page = 1; page <= 5; page++)
+        {
+            var result = await ApiAssert.OkAsync(_client.GetAsync($"{Suggestions}?decided=false&search=cafe%20{mark}&sort=name&page={page}&pageSize=50", Cancel));
+            Assert.Equal((Count, page, 50), ((int)result["total"]!, (int)result["page"]!, (int)result["pageSize"]!));
+            seen.AddRange(Products(result));
+        }
+
+        Assert.Equal(ids, seen);
+        Assert.Equal(ids[^1], Products(await ApiAssert.OkAsync(_client.GetAsync($"{Suggestions}?search={mark}&sort=-name&pageSize=1", Cancel))).Single());
+        var newest = (await ApiAssert.OkAsync(_client.GetAsync($"{Suggestions}?search={mark}&pageSize=200", Cancel)))["items"]!.AsArray().Select(item => (long)item!["id"]!).ToList();
+        Assert.Equal(newest.OrderDescending(), newest);
+        var match = (await ApiAssert.OkAsync(_client.GetAsync($"{Suggestions}?search={barcode}", Cancel)))["items"]!.AsArray().Single()!;
+        Assert.Equal(ids[7], (int)match["productId"]!);
+        await ApiAssert.ProblemAsync(_client.GetAsync($"{Suggestions}?sort=precio", Cancel), HttpStatusCode.BadRequest, "invalid_query");
+
+        // El índice de lo pendiente no tiene límite y deja de incluir lo decidido.
+        var one = await ApiAssert.OkAsync(_client.GetAsync($"{Suggestions}/{match["id"]}", Cancel));
+        Assert.Equal(ids[7], (int)one["productId"]!);
+        Assert.Empty(ids.Except(await PendingAsync()));
+        await ApiAssert.OkAsync(_client.PostAsJsonAsync($"{Suggestions}/{match["id"]}/decision", new { decision = "rechazada" }, Cancel));
+        Assert.DoesNotContain(ids[7], await PendingAsync());
+        await ApiAssert.ProblemAsync(_client.GetAsync($"{Suggestions}/999999999", Cancel), HttpStatusCode.NotFound, "suggestion_not_found");
+
+        static IEnumerable<int> Products(JsonNode page) => page["items"]!.AsArray().Select(item => (int)item!["productId"]!);
+        async Task<List<int>> PendingAsync() => [.. (await ApiAssert.OkAsync(_client.GetAsync($"{Suggestions}/pending", Cancel))).AsArray().Select(item => (int)item!["productId"]!)];
     }
 
     private async Task<JsonNode> RequestAsync(int productId)

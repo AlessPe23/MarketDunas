@@ -8,6 +8,9 @@ import styles from './ProductPicker.module.css'
 
 const VISIBLE = 6
 
+/** Un SKU o un código de barras completo identifica al producto, aunque otros también contengan ese texto. */
+const isExact = (item: InventoryItem, text: string) => [item.code, ...item.barcodes].some((code) => code.toLowerCase() === text)
+
 interface ProductPickerProps {
   label: string
   items: readonly InventoryItem[]
@@ -18,7 +21,7 @@ interface ProductPickerProps {
   onPick: (item: InventoryItem) => void
 }
 
-/** Busca un producto por nombre, código o marca. Enter elige el primer resultado: sirve para lectores de código. */
+/** Busca un producto por nombre, SKU, código de barras o marca. Enter elige el primer resultado: sirve para lectores de código. */
 export function ProductPicker({ label, items, exclude, action, onPick }: ProductPickerProps) {
   const [query, setQuery] = useState('')
   const text = query.trim()
@@ -27,7 +30,7 @@ export function ProductPicker({ label, items, exclude, action, onPick }: Product
     const exact = text.toLowerCase()
     return items
       .filter((item) => !exclude?.has(item.id) && matchesSearch(item, text))
-      .sort((a, b) => Number(b.code.toLowerCase() === exact) - Number(a.code.toLowerCase() === exact) || a.name.localeCompare(b.name, 'es'))
+      .sort((a, b) => Number(isExact(b, exact)) - Number(isExact(a, exact)) || a.name.localeCompare(b.name, 'es'))
   }, [items, exclude, text])
   const pick = (item: InventoryItem) => {
     onPick(item)
@@ -37,7 +40,7 @@ export function ProductPicker({ label, items, exclude, action, onPick }: Product
     <div className={styles.picker}>
       <SearchInput
         label={label}
-        placeholder="Escribe el nombre o el código"
+        placeholder="Nombre, SKU o código de barras"
         value={query}
         onChange={(event) => {
           setQuery(event.target.value)

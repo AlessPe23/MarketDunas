@@ -43,6 +43,14 @@ export interface SuggestionRecord {
 /** Sugerencia con los datos vigentes de su producto. */
 export type Suggestion = SuggestionRecord & { product: InventoryItem }
 
+/** Lo mínimo de cada sugerencia sin decidir (`GET /purchase-suggestions/pending`). */
+export interface PendingSuggestion {
+  id: number
+  productId: number
+}
+
+export const readPending = (json: unknown) => json as readonly PendingSuggestion[]
+export const readSuggestion = (json: unknown) => json as SuggestionRecord
 export const readSuggestions = (json: unknown) => json as Page<SuggestionRecord>
 
 export function withProducts(records: readonly SuggestionRecord[], items: readonly InventoryItem[]): Suggestion[] {
@@ -51,6 +59,11 @@ export function withProducts(records: readonly SuggestionRecord[], items: readon
     const product = byId.get(record.productId)
     return product ? [{ ...record, product }] : []
   })
+}
+
+/** Sugerencia pendiente más reciente de cada producto. `pending` llega de la más reciente a la más antigua. */
+export function latestByProduct(pending: readonly PendingSuggestion[]): Map<number, number> {
+  return new Map(pending.toReversed().map((entry) => [entry.productId, entry.id]))
 }
 
 export function statusOf({ decision }: Pick<SuggestionRecord, 'decision'>): SuggestionStatus {

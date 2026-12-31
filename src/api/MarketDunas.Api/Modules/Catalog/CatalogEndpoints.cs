@@ -53,7 +53,7 @@ public static class CatalogEndpoints
         // Las existencias se leen antes que los productos, y estos antes que las listas: así todo lo citado está presente.
         var stock = await db.StockBalances.AsNoTracking().Where(balance => includeInactive || balance.Product!.IsActive)
             .OrderBy(balance => balance.ProductId).ToListAsync(cancellationToken);
-        var products = await db.Products.AsNoTracking().Where(product => includeInactive || product.IsActive)
+        var products = await db.Products.AsNoTracking().Include(product => product.Barcodes).Where(product => includeInactive || product.IsActive)
             .OrderBy(product => product.Name).ThenBy(product => product.Id).ToListAsync(cancellationToken);
         var ids = products.Select(product => product.Id).ToHashSet();
 
@@ -78,7 +78,7 @@ public static class CatalogEndpoints
         bool? isActive = null)
     {
         var errors = Paging.Validate(page, pageSize);
-        var query = db.Products.AsNoTracking();
+        IQueryable<Product> query = db.Products.AsNoTracking().Include(product => product.Barcodes);
         IOrderedQueryable<Product>? ordered = sort switch
         {
             "name" => query.OrderBy(product => product.Name),
@@ -101,10 +101,11 @@ public static class CatalogEndpoints
         if (!string.IsNullOrWhiteSpace(search))
         {
             // Igual que la búsqueda del frontend: no distingue tildes ni mayúsculas.
-            const string ignoreAccents = "Modern_Spanish_CI_AI";
+            const string ignoreAccents = CatalogLimits.SearchCollation;
             var term = search.Trim();
             filtered = filtered.Where(product =>
-                EF.Functions.Collate(product.Name, ignoreAccents).Contains(term) || EF.Functions.Collate(product.Code, ignoreAccents).Contains(term));
+                EF.Functions.Collate(product.Name, ignoreAccents).Contains(term) || EF.Functions.Collate(product.Code, ignoreAccents).Contains(term)
+                || product.Barcodes.Any(barcode => barcode.Code.Contains(term)));
         }
 
         if (categoryId is not null)
@@ -126,7 +127,7 @@ public static class CatalogEndpoints
     }
 
     private static async Task<IResult> GetProductAsync(int id, MarketDunasDbContext db, CancellationToken cancellationToken) =>
-        await db.Products.AsNoTracking().SingleOrDefaultAsync(product => product.Id == id, cancellationToken) is { } product
+        await db.Products.AsNoTracking().Include(product => product.Barcodes).SingleOrDefaultAsync(product => product.Id == id, cancellationToken) is { } product
             ? TypedResults.Ok(ProductResponse.From(product))
             : ProductService.NotFound();
 

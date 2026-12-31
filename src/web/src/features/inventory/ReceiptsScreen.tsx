@@ -1,28 +1,83 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { Button, Card, EmptyState, PageHeader, Pager } from '@/design-system'
-import { Plus, Truck } from '@/design-system/icons'
+import { Button, Card, EmptyState, PageHeader, Select } from '@/design-system'
+import { Plus, Truck, X } from '@/design-system/icons'
 import { useCatalog } from '@/features/catalog/state/catalogContext'
 import { useSession } from '@/features/session/session'
+import { ListPager } from '@/shared/api/ListPager'
 import { QueryView } from '@/shared/api/QueryView'
 import { useQuery } from '@/shared/api/useQuery'
+import { apiPath, useListParams } from '@/shared/hooks/useListParams'
+import type { ListParams } from '@/shared/hooks/useListParams'
+import { readDateRange } from '@/shared/lib/dateRange'
 import { formatDateTime } from '@/shared/lib/dates'
 import { pluralize } from '@/shared/lib/plural'
+import { DateRangeFields } from './components/DateRangeFields'
 import { ReceiptDialog } from './components/ReceiptDialog'
 import { readReceipts } from './data/movements'
 import { withSymbol } from './domain/quantity'
-import { PAGE_SIZES } from './hooks/useInventoryView'
 import styles from './Records.module.css'
+
+function Receipts({ path, list, filtered }: { path: string; list: ListParams; filtered: boolean }) {
+  const query = useQuery(path, readReceipts)
+  return (
+    <QueryView query={query} label="Cargando entradas">
+      {(data) =>
+        data.total === 0 ? (
+          filtered ? <EmptyState icon={<Truck size={20} />} title="Ninguna entrada coincide" description="Prueba con otras fechas o con otro proveedor." /> : <EmptyState icon={<Truck size={20} />} title="Todavía no hay entradas registradas" description="Un producto puede recibir entradas después de su carga inicial." />
+        ) : (
+          <>
+            <ul role="list" className={styles.receipts}>
+              {data.items.map((receipt) => (
+                <li key={receipt.id}>
+                  <details>
+                    <summary>
+                      <span className={styles.main}>
+                        <strong>{receipt.supplierName ?? 'Proveedor sin indicar'}</strong>
+                        <span className={styles.muted}>
+                          {formatDateTime(receipt.receivedAt)} · {receipt.userName}
+                          {receipt.documentReference ? ` · ${receipt.documentReference}` : null}
+                        </span>
+                      </span>
+                      <span className="num">{pluralize(receipt.lines.length, 'producto', 'productos')}</span>
+                    </summary>
+                    <ul role="list" className={styles.lines}>
+                      {receipt.lines.map((line) => (
+                        <li key={line.productId}>
+                          <span className={styles.main}>
+                            {line.productName}
+                            <span className={styles.muted}>{line.productCode}</span>
+                          </span>
+                          <span className={styles.figures}>
+                            <strong className="num">+{withSymbol(line.quantity, line.unitSymbol)}</strong>
+                            <span className={styles.muted}>Quedaron {withSymbol(line.balanceAfter, line.unitSymbol)}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              ))}
+            </ul>
+            <ListPager label="Paginación de entradas" list={list} data={data} disabled={query.loading} />
+          </>
+        )
+      }
+    </QueryView>
+  )
+}
 
 /** Mercadería recibida. `?producto=<id>` abre el registro con ese producto. */
 export function ReceiptsScreen() {
-  const { activeItems } = useCatalog()
+  const { catalog, activeItems } = useCatalog()
   const { can } = useSession()
-  const [params, setParams] = useSearchParams()
+  const list = useListParams()
+  const { params, page, pageSize, set } = list
   const [creating, setCreating] = useState(false)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0])
-  const query = useQuery(`/goods-receipts?page=${page}&pageSize=${pageSize}`, readReceipts)
+  /** Cambia con cada entrada registrada para volver a leer la lista. */
+  const [saved, setSaved] = useState(0)
+  const supplier = catalog.suppliers.find((entry) => String(entry.id) === params.get('proveedor')) ?? null
+  const range = readDateRange(params)
+  const filtered = supplier !== null || range.from !== '' || range.to !== ''
   const allowed = can('inventory.receive')
   const initial = activeItems.find((item) => String(item.id) === params.get('producto')) ?? null
   const register = allowed ? (
@@ -41,64 +96,41 @@ export function ReceiptsScreen() {
     <>
       <PageHeader title="Entradas de mercadería" description="Lo que recibiste de tus proveedores. Cada entrada aumenta las existencias y queda en el historial." actions={register} />
       <Card flush>
-        <QueryView query={query} label="Cargando entradas">
-          {({ items, total }) =>
-            total === 0 ? (
-              <EmptyState icon={<Truck size={20} />} title="Todavía no hay entradas registradas" description="Un producto puede recibir entradas después de su carga inicial." />
-            ) : (
-              <>
-                <ul role="list" className={styles.receipts}>
-                  {items.map((receipt) => (
-                    <li key={receipt.id}>
-                      <details>
-                        <summary>
-                          <span className={styles.main}>
-                            <strong>{receipt.supplierName ?? 'Proveedor sin indicar'}</strong>
-                            <span className={styles.muted}>
-                              {formatDateTime(receipt.receivedAt)} · {receipt.userName}
-                              {receipt.documentReference ? ` · ${receipt.documentReference}` : null}
-                            </span>
-                          </span>
-                          <span className="num">{pluralize(receipt.lines.length, 'producto', 'productos')}</span>
-                        </summary>
-                        <ul role="list" className={styles.lines}>
-                          {receipt.lines.map((line) => (
-                            <li key={line.productId}>
-                              <span className={styles.main}>
-                                {line.productName}
-                                <span className={styles.muted}>{line.productCode}</span>
-                              </span>
-                              <span className={styles.figures}>
-                                <strong className="num">+{withSymbol(line.quantity, line.unitSymbol)}</strong>
-                                <span className={styles.muted}>Quedaron {withSymbol(line.balanceAfter, line.unitSymbol)}</span>
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-                <Pager
-                  label="Paginación de entradas"
-                  pageSizes={PAGE_SIZES}
-                  page={page}
-                  pageCount={Math.max(1, Math.ceil(total / pageSize))}
-                  from={(page - 1) * pageSize + 1}
-                  to={(page - 1) * pageSize + items.length}
-                  total={total}
-                  pageSize={pageSize}
-                  disabled={query.loading}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size)
-                    setPage(1)
-                  }}
-                />
-              </>
-            )
-          }
-        </QueryView>
+        <div className={styles.filter}>
+          <Select
+            label="Proveedor"
+            value={supplier ? String(supplier.id) : ''}
+            onChange={(event) => {
+              set({ proveedor: event.target.value })
+            }}
+          >
+            <option value="">Todos</option>
+            {catalog.suppliers.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </Select>
+          <DateRangeFields range={range} onChange={set} />
+          {filtered ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={styles.clear}
+              icon={<X size={14} />}
+              onClick={() => {
+                set({ proveedor: null, desde: null, hasta: null })
+              }}
+            >
+              Quitar filtros
+            </Button>
+          ) : null}
+        </div>
+        {range.valid ? (
+          <Receipts key={saved} path={apiPath('/goods-receipts', { page, pageSize, supplierId: supplier?.id, from: range.from, to: range.to })} list={list} filtered={filtered} />
+        ) : (
+          <EmptyState title="Revisa las fechas" description="Corrige el campo marcado para ver las entradas." />
+        )}
       </Card>
       {allowed && (creating || initial) ? (
         <ReceiptDialog
@@ -106,11 +138,11 @@ export function ReceiptsScreen() {
           initial={initial}
           onClose={() => {
             setCreating(false)
-            if (params.has('producto')) setParams({}, { replace: true })
+            if (params.has('producto')) set({ producto: null })
           }}
           onSaved={() => {
-            setPage(1)
-            query.reload()
+            setSaved((current) => current + 1)
+            set({ producto: null })
           }}
         />
       ) : null}

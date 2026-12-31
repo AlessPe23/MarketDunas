@@ -7,7 +7,7 @@ const base = (): InventoryCatalog => ({
   units: [{ code: 'und', name: 'Unidad', symbol: 'und', allowsFractions: false }],
   categories: [{ id: 1, name: 'Abarrotes' }],
   suppliers: [{ id: 1, name: 'Proveedor Demo', leadTimeDays: null, isActive: true }],
-  products: [{ id: 1, code: 'DEMO-1', name: 'Producto', brand: null, presentation: null, categoryId: 1, unitCode: 'und', supplierId: 1, purchasePrice: '1.00', salePrice: '2.00', isActive: true, version: 'AAAA' }],
+  products: [{ id: 1, code: 'DEMO-1', barcodes: [], name: 'Producto', brand: null, presentation: null, categoryId: 1, unitCode: 'und', supplierId: 1, purchasePrice: '1.00', salePrice: '2.00', isActive: true, version: 'AAAA' }],
   stock: [{ productId: 1, quantity: '5', updatedAt: '2026-01-01T00:00:00Z' }],
 })
 

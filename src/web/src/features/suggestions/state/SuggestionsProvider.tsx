@@ -1,20 +1,18 @@
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { useCatalog } from '@/features/catalog/state/catalogContext'
 import { api } from '@/shared/api/client'
 import { useQuery } from '@/shared/api/useQuery'
-import { OUTCOME_CODE, readSuggestions, withProducts } from '../domain/model'
+import { OUTCOME_CODE, latestByProduct, readPending } from '../domain/model'
 import { SuggestionsContext } from './suggestionsContext'
 import type { SuggestionsApi } from './suggestionsContext'
 
-/** Sugerencias por evaluar, compartidas por la navegación, el panel y las pantallas de compras. */
+/** Índice de sugerencias por evaluar, compartido por la navegación, el panel y las pantallas de compras. */
 export function SuggestionsProvider({ children }: { children: ReactNode }) {
-  const { items } = useCatalog()
-  const query = useQuery('/purchase-suggestions?decided=false&pageSize=200', readSuggestions)
+  const query = useQuery('/purchase-suggestions/pending', readPending)
   const value = useMemo<SuggestionsApi>(
     () => ({
-      pending: withProducts(query.data?.items ?? [], items),
-      pendingTotal: query.data?.total ?? 0,
+      pending: query.data ?? [],
+      pendingByProduct: latestByProduct(query.data ?? []),
       query,
       request: async (clientRequestId, productIds) => {
         await api.post('/purchase-suggestions/requests', { clientRequestId, productIds })
@@ -22,10 +20,10 @@ export function SuggestionsProvider({ children }: { children: ReactNode }) {
       },
       decide: async (id, outcome, finalQuantity, note) => {
         await api.post(`/purchase-suggestions/${id}/decision`, { decision: OUTCOME_CODE[outcome], finalQuantity, note })
-        query.update((page) => ({ ...page, items: page.items.filter((entry) => entry.id !== id), total: page.total - 1 }))
+        query.update((pending) => pending.filter((entry) => entry.id !== id))
       },
     }),
-    [items, query],
+    [query],
   )
   return <SuggestionsContext value={value}>{children}</SuggestionsContext>
 }
