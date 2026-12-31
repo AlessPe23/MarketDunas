@@ -20,6 +20,26 @@ public sealed class AccessApiTests(TestApi api)
     }
 
     [Fact]
+    public async Task La_primera_cuenta_reutiliza_los_roles_de_una_base_restaurada_sin_cuentas()
+    {
+        await using var restored = new TestApi();
+        await restored.WithDbAsync(async db =>
+        {
+            await db.Database.MigrateAsync(Cancel);
+            db.Roles.Add(new Role { Name = "Administrador", Permissions = { new RolePermission { Permission = AccessPermissions.ManageAccess } } });
+            db.Roles.Add(new Role { Name = "Encargado", Permissions = { new RolePermission { Permission = AccessPermissions.AdjustInventory } } });
+            await db.SaveChangesAsync(Cancel);
+        });
+
+        var session = await ApiAssert.OkAsync(restored.CreateAppClient().PostAsJsonAsync(
+            "/api/v1/auth/setup", new { userName = TestApi.AdminName, displayName = "Primera cuenta", password = restored.Password }, Cancel));
+
+        Assert.Equal(AccessPermissions.All.Count, session["user"]!["permissions"]!.AsArray().Count);
+        var roles = await restored.WithDbAsync(db => db.Roles.OrderBy(role => role.Name).Select(role => new { role.Name, Permissions = role.Permissions.Count, Accounts = role.UserRoles.Count }).ToListAsync(Cancel));
+        Assert.Equal([new { Name = "Administrador", Permissions = AccessPermissions.All.Count, Accounts = 1 }, new { Name = "Encargado", Permissions = 1, Accounts = 0 }], roles);
+    }
+
+    [Fact]
     public async Task Sin_sesion_no_se_consulta_nada()
     {
         var client = api.CreateAppClient();

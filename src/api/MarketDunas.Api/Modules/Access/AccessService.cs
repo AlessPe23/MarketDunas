@@ -12,6 +12,7 @@ public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User>
     private const int UserNameLength = 50;
     private const int DisplayNameLength = 100;
     private const int RoleNameLength = 50;
+    private const string AdministratorRole = "Administrador";
     private const int MinPassword = 10;
     private const int MaxPassword = 128;
 
@@ -35,10 +36,12 @@ public sealed class AccessService(MarketDunasDbContext db, IPasswordHasher<User>
             return ApiProblems.Create(StatusCodes.Status409Conflict, "already_configured", "El sistema ya tiene una cuenta. Inicia sesión.");
         }
 
-        var role = new Role { Name = "Administrador" };
-        foreach (var permission in AccessPermissions.All)
+        // Una base restaurada sin cuentas puede conservar sus roles: el nombre es único, así que se reutiliza.
+        var role = await db.Roles.Include(candidate => candidate.Permissions).SingleOrDefaultAsync(candidate => candidate.Name == AdministratorRole, cancellationToken)
+            ?? new Role { Name = AdministratorRole };
+        foreach (var code in AccessPermissions.All.Select(permission => permission.Code).Except(role.Permissions.Select(permission => permission.Permission)).ToList())
         {
-            role.Permissions.Add(new RolePermission { Permission = permission.Code });
+            role.Permissions.Add(new RolePermission { Permission = code });
         }
 
         user.UserRoles.Add(new UserRole { Role = role });
